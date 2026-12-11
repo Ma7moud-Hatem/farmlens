@@ -13,6 +13,7 @@ node/rpi/start.sh
 node/rpi/logs/images/*.jpg
 node/rpi/logs/images/*.png
 !node/rpi/logs/images/.gitkeep
+node/rpi/logs/tts_cache/*.wav
 node/rpi/models/*.tflite
 !node/rpi/models/.gitkeep
 
