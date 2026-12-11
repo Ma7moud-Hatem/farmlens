@@ -194,6 +194,7 @@ ThemeData buildFarmLensTheme({
   final isDark = brightness == Brightness.dark;
   final p = isDark ? FarmLensPalette.dark : FarmLensPalette.light;
   final fontFamily = fontFamilyForLocale(locale);
+  const fallbackFonts = ['Cairo', 'PlusJakartaSans', 'sans-serif'];
 
   final scheme = ColorScheme.fromSeed(
     seedColor: p.primary,
@@ -208,32 +209,38 @@ ThemeData buildFarmLensTheme({
   final textTheme = baseTextTheme
       .apply(
         fontFamily: fontFamily,
+        fontFamilyFallback: fallbackFonts,
         bodyColor: p.textPrimary,
         displayColor: p.textPrimary,
       )
       .copyWith(
         bodyLarge: TextStyle(
           fontFamily: fontFamily,
+          fontFamilyFallback: fallbackFonts,
           color: p.textPrimary,
           height: 1.35,
         ),
         bodyMedium: TextStyle(
           fontFamily: fontFamily,
+          fontFamilyFallback: fallbackFonts,
           color: p.textPrimary,
           height: 1.35,
         ),
         bodySmall: TextStyle(
           fontFamily: fontFamily,
+          fontFamilyFallback: fallbackFonts,
           color: p.textSecondary,
           height: 1.35,
         ),
         titleLarge: TextStyle(
           fontFamily: fontFamily,
+          fontFamilyFallback: fallbackFonts,
           color: p.textPrimary,
           fontWeight: FontWeight.w700,
         ),
         titleMedium: TextStyle(
           fontFamily: fontFamily,
+          fontFamilyFallback: fallbackFonts,
           color: p.textPrimary,
           fontWeight: FontWeight.w600,
         ),
@@ -243,6 +250,7 @@ ThemeData buildFarmLensTheme({
     useMaterial3: true,
     brightness: brightness,
     fontFamily: fontFamily,
+    fontFamilyFallback: fallbackFonts,
     colorScheme: scheme,
     scaffoldBackgroundColor: p.surface,
     cardColor: p.card,

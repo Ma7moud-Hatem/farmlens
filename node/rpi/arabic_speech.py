@@ -76,7 +76,9 @@ CLASS_LABELS: dict[str, tuple[str, str]] = {
     "leaf_chlorosis": ("اصْفِرَارُ الأَوْرَاق", "Leaf Chlorosis (Yellowing)"),
     "leaf_necrosis": ("نَخَرُ الأَوْرَاق", "Leaf Necrosis"),
     "leaf_spot_blight": ("بُقَعٌ وَتَلَفٌ فِي الأَوْرَاق", "Leaf Spot / Blight Symptoms"),
-    # Extra common PlantVillage aliases
+    # Extra common PlantVillage / binary prototype aliases
+    "healthy": ("الأَوْرَاقُ سَلِيمَة", "Healthy Leaf"),
+    "problem": ("إِجْهَادٌ أَوْ مَرَضٌ نَبَاتِيٌّ مُحْتَمَل", "Potential Leaf Stress / Condition"),
     "potato_healthy": ("أَوْرَاقُ البَطَاطِسِ سَلِيمَة", "Potato Healthy"),
     "potato_late_blight": ("اللَّفْحَةُ المُتَأَخِّرَةُ فِي البَطَاطِس", "Potato Late Blight"),
     "potato_early_blight": ("اللَّفْحَةُ المُبَكِّرَةُ فِي البَطَاطِس", "Potato Early Blight"),

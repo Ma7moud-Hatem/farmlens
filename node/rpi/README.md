@@ -45,7 +45,7 @@ Raspberry Pi OS Bookworm or newer (it uses NetworkManager). On the Pi, as your
 normal user:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/AbdelRahman-Madboly/farmlens/main/node/rpi/bootstrap.sh | bash
+curl -fsSL https://raw.githubusercontent.com/Ma7moud-Hatem/farmlens/main/node/rpi/bootstrap.sh | bash
 ```
 
 or, from a clone, `./setup.sh`. The step-by-step guide for a demo over a phone

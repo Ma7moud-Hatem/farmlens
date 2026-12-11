@@ -47,8 +47,11 @@ String localizeDetectionClass(AppLocalizations l10n, String rawClass) {
       return l10n.clsGrapeLeafBlight;
     case 'grape_healthy':
       return l10n.clsGrapeHealthy;
+    case 'healthy':
     case 'leaf_healthy':
       return l10n.clsLeafHealthy;
+    case 'problem':
+      return l10n.clsUnknown;
     case 'leaf_chlorosis':
       return l10n.clsLeafChlorosis;
     case 'leaf_necrosis':

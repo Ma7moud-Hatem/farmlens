@@ -137,13 +137,16 @@ class ApiService {
   Future<Uint8List?> fetchTtsAudio(String text, {String lang = 'ar'}) async {
     if (baseUrl.isEmpty || text.trim().isEmpty) return null;
     try {
+      final ttsTimeout = _timeout > const Duration(seconds: 25)
+          ? _timeout
+          : const Duration(seconds: 25);
       final res = await _client
           .post(
             _uri('/api/tts'),
             headers: _headers(json: true),
             body: jsonEncode({'text': text, 'lang': lang}),
           )
-          .timeout(_timeout);
+          .timeout(ttsTimeout);
       if (res.statusCode != 200 || res.bodyBytes.length <= 44) return null;
       return res.bodyBytes;
     } catch (_) {

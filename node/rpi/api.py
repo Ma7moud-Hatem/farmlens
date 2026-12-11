@@ -45,7 +45,7 @@ from schema import SensorReading, SettingsUpdate, TtsRequest
 
 log = logging.getLogger("farmlens.api")
 
-app = FastAPI(title="FarmLens Node", version="0.2.0")
+app = FastAPI(title="FarmLens Node", version="0.3.0")
 
 app.add_middleware(
     CORSMiddleware,
