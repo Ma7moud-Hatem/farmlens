@@ -50,4 +50,4 @@ description: "FarmLens non-negotiable guardrails: preserve the offline Wi-Fi hot
 - Backend baseline: 65 tests pass with Python 3.12 (`node/rpi/.venv`).
 - Firmware baseline: 7 native tests pass with PlatformIO.
 - App baseline: `flutter analyze` clean + `flutter test` passing on Flutter 3.38.10 / Dart 3.10.9 with JDK 21.
-- This machine has limited RAM (~6 GB). `app/android/gradle.properties` must keep `-Xmx2G`, never `-Xmx8G`, or Gradle builds fail with OOM.
+- This machine has limited RAM (~6 GB). `app/android/gradle.properties` must keep `-Xmx2G` (never `-Xmx8G`), one Gradle worker, `org.gradle.parallel=false`, and in-process Kotlin; the kernel OOM-kills Gradle otherwise. Prefer `flutter build apk --debug --target-platform android-arm64` for build smoke tests.

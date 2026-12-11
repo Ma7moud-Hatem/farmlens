@@ -35,7 +35,10 @@ Bundled fonts: `app/assets/fonts/` (Cairo + Plus Jakarta Sans, static
 Regular/SemiBold/Bold, OFL licenses) and already registered in `pubspec.yaml`.
 
 Gradle memory is capped at `-Xmx2G` in `app/android/gradle.properties` because
-this machine has ~6 GB RAM. Do not raise it to 8G.
+this machine has ~6 GB RAM. Do not raise it to 8G: the kernel already OOM-killed
+a daemon at `-Xmx2G` while Chrome was open. The file also pins one worker,
+disables parallel builds/file-watching, and runs Kotlin in-process. For a quick
+smoke build use `flutter build apk --debug --target-platform android-arm64`.
 
 ## Verification commands (must stay green)
 
