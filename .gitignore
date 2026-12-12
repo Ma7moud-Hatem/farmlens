@@ -31,3 +31,12 @@ node/firmware/include/secrets.h
 
 # Local tool output
 .playwright-mcp/
+
+# Video Studio (Remotion)
+video-studio/node_modules/
+video-studio/out/
+video-studio/media/processed/
+video-studio/media/raw/*/*.mp4
+video-studio/media/music/*.mp3
+video-studio/public/media
+video-studio/public/sfx/*.wav
