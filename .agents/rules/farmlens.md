@@ -1,6 +1,6 @@
 ---
 trigger: always_on
-description: "FarmLens non-negotiable guardrails: preserve the offline Wi-Fi hotspot architecture, Provider + go_router, directional RTL, bundled fonts, Arabic speech normalization, backward-compatible API, and mandatory test verification."
+description: "FarmLens non-negotiable guardrails: preserve the offline Wi-Fi hotspot architecture, Provider + go_router, directional RTL, bundled fonts, Arabic speech normalization, backward-compatible API, mandatory test verification, and push verified work to GitHub."
 ---
 
 # FarmLens Workspace Guardrails (Always-On Rules)
@@ -41,8 +41,20 @@ description: "FarmLens non-negotiable guardrails: preserve the offline Wi-Fi hot
   - Mobile: `cd app && flutter analyze && flutter test`
   - Firmware (when touched): `cd node/firmware && pio test -e native`
 - Never delete or weaken existing tests to make the suite pass. Fix the code, not the test.
-- Do not run `git push`, `git reset --hard`, `git checkout -- .`, or delete untracked hardware/CAD files.
 - Report the exact command and its real output (counts/warnings) before saying "done".
+
+## 4.1 GitHub Delivery (Push After Every Verified Sprint)
+
+- After the verification gate passes, commit the work and push it to GitHub:
+  ```bash
+  git add -A
+  git commit -m "<type>: <short summary>"
+  git push -u origin feat/bilingual-ui-ai-voiceover
+  ```
+- Pushing verified work is expected, not optional. Do not leave a green sprint sitting unpushed.
+- Never push to `main`. Never use `git push --force` / `--force-with-lease`.
+- Never run `git reset --hard`, `git checkout -- .`, or delete untracked hardware/CAD files.
+- If the push fails (auth, network, diverged history), stop and report the real error instead of forcing anything.
 
 ## 5. Current Baseline (keep it green)
 
