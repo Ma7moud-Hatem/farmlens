@@ -6,6 +6,7 @@ import {
   interpolate,
   staticFile,
   useCurrentFrame,
+  useVideoConfig,
 } from "remotion";
 import {
   BrandStinger,
@@ -33,13 +34,15 @@ import {
 import { getClip, manifest, secToFrames } from "../data/manifest";
 import { theme } from "../theme";
 
+const J_CUT_FRAMES = 9; // 0.30s smooth documentary overlap
+
 export function getVideo2DurationFrames(): number {
   const s1 = getClip("v2_s1").durationFrames;
   const s2 = getClip("v2_peshoy").durationFrames;
   const s3 = getClip("v2_s3").durationFrames;
   const s4 = getClip("v2_s4").durationFrames;
-  const stinger = secToFrames(3.0);
-  return s1 + s2 + s3 + s4 + stinger - 18;
+  const stinger = secToFrames(2.5);
+  return Math.min(3600, s1 + s2 + s3 + s4 + stinger - 3 * J_CUT_FRAMES);
 }
 
 const SceneWrapper: React.FC<{
@@ -50,15 +53,16 @@ const SceneWrapper: React.FC<{
     <BgMesh accent={accent} />
     {children}
     <Grade tint={accent} strength={0.14} />
-    <ProceduralGrain opacity={0.035} />
+    <ProceduralGrain opacity={0.03} />
     <Vignette />
   </AbsoluteFill>
 );
 
 const V2Scene1: React.FC = () => {
   const frame = useCurrentFrame();
-  const f10 = secToFrames(10);
-  const f13 = secToFrames(13);
+  const { durationInFrames } = useVideoConfig();
+  const fInsetStart = Math.round(durationInFrames * 0.62);
+  const fInsetEnd = Math.round(durationInFrames * 0.85);
 
   return (
     <SceneWrapper accent={theme.colors.emerald}>
@@ -69,7 +73,6 @@ const V2Scene1: React.FC = () => {
         mode="hero"
       />
 
-      {/* Opening title bar */}
       <div
         dir="rtl"
         style={{
@@ -88,7 +91,7 @@ const V2Scene1: React.FC = () => {
             style={{
               padding: "12px 24px",
               borderRadius: 16,
-              backgroundColor: "rgba(5, 12, 9, 0.84)",
+              backgroundColor: "rgba(5, 12, 9, 0.86)",
               border: `1px solid ${theme.colors.emeraldGlow}66`,
               fontFamily: theme.fonts.arabic,
               fontSize: 24,
@@ -103,12 +106,12 @@ const V2Scene1: React.FC = () => {
         <div style={{ display: "flex", gap: 12 }}>
           {["100% Offline Hotspot", "3.3V–5V DC آمن", "CAD v004 PETG"].map(
             (tag, i) => (
-              <Entrance key={tag} delay={12 + i * 6}>
+              <Entrance key={tag} delay={10 + i * 5}>
                 <div
                   style={{
                     padding: "10px 16px",
                     borderRadius: 999,
-                    backgroundColor: "rgba(5, 12, 9, 0.82)",
+                    backgroundColor: "rgba(5, 12, 9, 0.84)",
                     border: `1px solid ${theme.colors.glassBorder}`,
                     fontFamily: theme.fonts.mono,
                     fontSize: 16,
@@ -123,8 +126,7 @@ const V2Scene1: React.FC = () => {
         </div>
       </div>
 
-      {/* 3s corner Ken Burns inset of official 3D enclosure */}
-      {frame >= f10 && frame <= f13 ? (
+      {frame >= fInsetStart && frame <= fInsetEnd ? (
         <div
           style={{
             position: "absolute",
@@ -140,7 +142,7 @@ const V2Scene1: React.FC = () => {
             zIndex: 35,
           }}
         >
-          <Sequence from={f10} durationInFrames={f13 - f10}>
+          <Sequence from={fInsetStart} durationInFrames={Math.max(1, fInsetEnd - fInsetStart)}>
             <KenBurns src="assets/hardware/project-enclosure-3d.png" scaleFrom={1.0} scaleTo={1.08} />
           </Sequence>
         </div>
@@ -149,8 +151,8 @@ const V2Scene1: React.FC = () => {
       <LowerThird
         name="محمود حاتم"
         role="العرض الحي للعتاد — Node + ESP32 + Mobile App"
-        startFrame={10}
-        durationFrames={120}
+        startFrame={8}
+        durationFrames={Math.max(40, Math.round(durationInFrames * 0.6))}
       />
 
       <KineticCaption clipId="v2_s1" />
@@ -160,25 +162,26 @@ const V2Scene1: React.FC = () => {
 
 const V2Scene2: React.FC = () => {
   const frame = useCurrentFrame();
-  const f18 = secToFrames(18);
-  const f28 = secToFrames(28);
+  const { durationInFrames } = useVideoConfig();
+  const fBroll = Math.round(durationInFrames * 0.55);
+  const fPip = Math.round(durationInFrames * 0.78);
 
   return (
-    <SceneWrapper accent={frame >= f18 ? theme.colors.water : theme.colors.emerald}>
+    <SceneWrapper accent={frame >= fBroll ? theme.colors.water : theme.colors.emerald}>
       <SpeakerFrame
         clipId="v2_peshoy"
         title="بيشوي نسيم — الكاميرا في الحقل"
         beatNote="كاميرا مراقبة الأمراض + التثبيت على أعلى عمود أو شجرة في الحقل"
         mode={
-          frame < f18
+          frame < fBroll
             ? "split-right"
-            : frame >= f28
+            : frame >= fPip
             ? "pip-bottom-right"
             : "hidden-audio-only"
         }
       />
 
-      {frame < f18 ? (
+      {frame < fBroll ? (
         <div
           dir="rtl"
           style={{
@@ -192,7 +195,7 @@ const V2Scene2: React.FC = () => {
           <Entrance delay={6}>
             <div
               style={{
-                backgroundColor: "rgba(5, 12, 9, 0.86)",
+                backgroundColor: "rgba(5, 12, 9, 0.88)",
                 border: `1px solid ${theme.colors.emeraldGlow}55`,
                 borderRadius: 24,
                 padding: "30px 34px",
@@ -242,7 +245,7 @@ const V2Scene2: React.FC = () => {
           </Entrance>
         </div>
       ) : (
-        <Sequence from={f18}>
+        <Sequence from={fBroll}>
           <CinematicBrollLayer
             brollId="broll_04_node_on_tree_field"
             title="التثبيت في الحقل على عمود أو شجرة"
@@ -259,16 +262,17 @@ const V2Scene2: React.FC = () => {
 
 const V2Scene3: React.FC = () => {
   const frame = useCurrentFrame();
-  const f5 = secToFrames(5);
-  const f15 = secToFrames(15);
-  const f27 = secToFrames(27);
+  const { durationInFrames } = useVideoConfig();
+  const fCloseUp = Math.round(durationInFrames * 0.14);
+  const fFault1 = Math.round(durationInFrames * 0.36);
+  const fFault2 = Math.round(durationInFrames * 0.67);
 
   return (
     <SceneWrapper
       accent={
-        frame >= f27
+        frame >= fFault2
           ? theme.colors.crimson
-          : frame >= f15
+          : frame >= fFault1
           ? theme.colors.amber
           : theme.colors.water
       }
@@ -277,10 +281,10 @@ const V2Scene3: React.FC = () => {
         clipId="v2_s3"
         title="محمود حاتم — الـ ESP32 وحقن الأعطال لايف"
         beatNote="تغطية العدسة (BLUR_DETECTED) ثم فصل حساس التربة (PROBE_UNPLUGGED)"
-        mode={frame < f5 ? "hidden-audio-only" : "hero"}
+        mode={frame < fCloseUp ? "hidden-audio-only" : "hero"}
       />
 
-      {frame < f5 ? (
+      {frame < fCloseUp ? (
         <>
           <CinematicBrollLayer
             brollId="broll_03_root_zone_cross_section"
@@ -291,15 +295,15 @@ const V2Scene3: React.FC = () => {
         </>
       ) : null}
 
-      {frame >= f15 && frame < f27 ? (
-        <Sequence from={f15}>
+      {frame >= fFault1 && frame < fFault2 ? (
+        <Sequence from={fFault1}>
           <FaultInjectionHUD mode="blur" />
           <Audio src={staticFile("sfx/alarm_pulse.wav")} volume={0.55} />
         </Sequence>
       ) : null}
 
-      {frame >= f27 ? (
-        <Sequence from={f27}>
+      {frame >= fFault2 ? (
+        <Sequence from={fFault2}>
           <FaultInjectionHUD mode="unplugged" />
           <Audio src={staticFile("sfx/alarm_pulse.wav")} volume={0.6} />
         </Sequence>
@@ -313,9 +317,9 @@ const V2Scene3: React.FC = () => {
 const V2Scene4AndStinger: React.FC = () => {
   const frame = useCurrentFrame();
   const s4Frames = getClip("v2_s4").durationFrames;
-  const f20 = secToFrames(20);
-  const f31 = secToFrames(31);
-  const f37 = secToFrames(37);
+  const fPiper = Math.round(s4Frames * 0.42);
+  const fProvenance = Math.round(s4Frames * 0.70);
+  const fFinale = Math.round(s4Frames * 0.85);
   const v2s4Wav = getClip("v2_s4").audioWav;
 
   return (
@@ -324,10 +328,10 @@ const V2Scene4AndStinger: React.FC = () => {
         clipId="v2_s4"
         title="محمود حاتم — جولة تطبيق FarmLens v0.3.0 وصوت Piper TTS"
         beatNote="اكتشاف تلقائي · عربي/إنجليزي · تشغيل صوت Piper TTS بدون كلام لمدة 4-5 ثوانٍ"
-        mode={frame < f20 ? "split-right" : frame < f37 ? "hero" : "hidden-audio-only"}
+        mode={frame < fPiper ? "split-right" : frame < fFinale ? "hero" : "hidden-audio-only"}
       />
 
-      {frame < f20 ? (
+      {frame < fPiper ? (
         <Camera25D zoomFrom={0.98} zoomTo={1.03}>
           <div
             style={{
@@ -351,15 +355,15 @@ const V2Scene4AndStinger: React.FC = () => {
             <SpecularPhoneStage
               src="assets/framed/09_log_detail_top3_ar_light.png"
               rotateY={8}
-              delay={10}
+              delay={8}
               height={520}
             />
           </div>
         </Camera25D>
       ) : null}
 
-      {frame >= f20 && frame < f31 ? (
-        <Sequence from={f20}>
+      {frame >= fPiper && frame < fProvenance ? (
+        <Sequence from={fPiper}>
           <div
             style={{
               position: "absolute",
@@ -376,13 +380,11 @@ const V2Scene4AndStinger: React.FC = () => {
         </Sequence>
       ) : null}
 
-      {frame >= f31 && frame < f37 ? (
-        <>
-          <ClaimBadge kind="advisory" extra="حقيقي / محاكاة" position="top-left" />
-        </>
+      {frame >= fProvenance && frame < fFinale ? (
+        <ClaimBadge kind="advisory" extra="حقيقي / محاكاة" position="top-left" />
       ) : null}
 
-      {frame >= f37 && frame < s4Frames ? (
+      {frame >= fFinale && frame < s4Frames ? (
         <>
           <CinematicBrollLayer
             brollId="broll_05_farmer_relief_voiceover"
@@ -410,18 +412,17 @@ export const Video2Demo: React.FC = () => {
   const s2 = getClip("v2_peshoy").durationFrames;
   const s3 = getClip("v2_s3").durationFrames;
   const s4 = getClip("v2_s4").durationFrames;
-  const stinger = secToFrames(3.0);
+  const stinger = secToFrames(2.5);
 
-  const overlap = 6;
   const t1 = 0;
-  const t2 = t1 + s1 - overlap;
-  const t3 = t2 + s2 - overlap;
-  const t4 = t3 + s3 - overlap;
-  const total = t4 + s4 + stinger;
+  const t2 = t1 + s1 - J_CUT_FRAMES;
+  const t3 = t2 + s2 - J_CUT_FRAMES;
+  const t4 = t3 + s3 - J_CUT_FRAMES;
+  const total = Math.min(3600, t4 + s4 + stinger);
 
-  // Hard mute music window during Piper TTS in v2_s4 (20s -> 31s)
-  const piperStart = t4 + secToFrames(20);
-  const piperEnd = t4 + secToFrames(31);
+  // Hard mute music window during Piper TTS in v2_s4 (42% -> 70% of s4)
+  const piperStart = t4 + Math.round(s4 * 0.42);
+  const piperEnd = t4 + Math.round(s4 * 0.70);
   const musicSrc = manifest.musicBed || "sfx/ambient_bed_fallback.wav";
 
   return (
@@ -445,7 +446,7 @@ export const Video2Demo: React.FC = () => {
               extrapolateRight: "clamp",
             });
           }
-          if (f < 24 || f > total - stinger) return 0.2;
+          if (f < 20 || f > total - stinger) return 0.2;
           return 0.08;
         }}
       />
@@ -459,7 +460,7 @@ export const Video2Demo: React.FC = () => {
       <Sequence from={t3} durationInFrames={s3}>
         <V2Scene3 />
       </Sequence>
-      <Sequence from={t4} durationInFrames={s4 + stinger}>
+      <Sequence from={t4} durationInFrames={Math.max(1, total - t4)}>
         <V2Scene4AndStinger />
       </Sequence>
     </AbsoluteFill>

@@ -16,9 +16,17 @@ export interface StudioManifest {
   fps: number;
   width: number;
   height: number;
-  trimPeshoyRepeat: boolean;
+  hardCapSec?: number;
+  stingerSec?: number;
+  jCutOverlapSec?: number;
   clips: Record<string, ClipManifestEntry>;
   musicBed: string | null;
+  budget?: {
+    v1TotalSec: number;
+    v2TotalSec: number;
+    v1Within120s: boolean;
+    v2Within120s: boolean;
+  };
 }
 
 export const manifest = rawManifest as StudioManifest;

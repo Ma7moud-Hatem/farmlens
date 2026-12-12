@@ -3,7 +3,6 @@ import {
   AbsoluteFill,
   Audio,
   Sequence,
-  interpolate,
   spring,
   staticFile,
   useCurrentFrame,
@@ -37,6 +36,8 @@ import {
 import { getClip, manifest, secToFrames } from "../data/manifest";
 import { theme } from "../theme";
 
+const J_CUT_FRAMES = 9; // 0.30s smooth documentary overlap
+
 export function getVideo1DurationFrames(): number {
   const s1 = getClip("v1_s1").durationFrames;
   const s2 = getClip("v1_s2_peshoy").durationFrames;
@@ -45,9 +46,8 @@ export function getVideo1DurationFrames(): number {
   const s5 = getClip("v1_s5").durationFrames;
   const s6 = getClip("v1_s6_peshoy").durationFrames;
   const s7 = getClip("v1_s7").durationFrames;
-  const stinger = secToFrames(3.0);
-  // 6-frame J-cut overlaps between scenes (6 * 6 = 36 frames)
-  return s1 + s2 + s3 + s4 + s5 + s6 + s7 + stinger - 36;
+  const stinger = secToFrames(2.5);
+  return Math.min(3600, s1 + s2 + s3 + s4 + s5 + s6 + s7 + stinger - 6 * J_CUT_FRAMES);
 }
 
 const SceneWrapper: React.FC<{
@@ -58,26 +58,28 @@ const SceneWrapper: React.FC<{
     <BgMesh accent={accent} />
     {children}
     <Grade tint={accent} strength={0.14} />
-    <ProceduralGrain opacity={0.035} />
+    <ProceduralGrain opacity={0.03} />
     <Vignette />
   </AbsoluteFill>
 );
 
 const V1Scene1: React.FC = () => {
   const frame = useCurrentFrame();
-  const f9 = secToFrames(9);
-  const f17 = secToFrames(17);
+  const { durationInFrames } = useVideoConfig();
+  const fSpeaker = Math.round(durationInFrames * 0.35);
+  const fCollapse = Math.round(durationInFrames * 0.58);
+  const sfxPreRoll = Math.max(0, Math.round((durationInFrames - fCollapse) * 0.32));
 
   return (
-    <SceneWrapper accent={frame >= f17 + 60 ? theme.colors.crimson : theme.colors.emerald}>
+    <SceneWrapper accent={frame >= fCollapse + 24 ? theme.colors.crimson : theme.colors.emerald}>
       <SpeakerFrame
         clipId="v1_s1"
         title="محمود حاتم — الهوك الإنساني وبداية القصة"
-        beatNote="تخيّل مزارع واقف في أرضه الصبح… دقة المعمل 99.35% بتنهار في الحقل لـ 31.4%!"
-        mode={frame >= f9 && frame < f17 ? "hero" : "hidden-audio-only"}
+        beatNote="مزارع قدام ورقة دبلانة... دقة المعمل 99.35% بتنهار في الحقل لـ 31.4%!"
+        mode={frame >= fSpeaker && frame < fCollapse ? "hero" : "hidden-audio-only"}
       />
 
-      {frame < f9 ? (
+      {frame < fSpeaker ? (
         <>
           <CinematicBrollLayer
             brollId="broll_01_farmer_dilemma"
@@ -97,12 +99,12 @@ const V1Scene1: React.FC = () => {
               zIndex: 30,
             }}
           >
-            <Entrance delay={18}>
+            <Entrance delay={12}>
               <div
                 style={{
                   padding: "12px 24px",
                   borderRadius: 16,
-                  backgroundColor: "rgba(5, 12, 9, 0.78)",
+                  backgroundColor: "rgba(5, 12, 9, 0.84)",
                   border: `1px solid ${theme.colors.waterGlow}55`,
                   fontFamily: theme.fonts.arabic,
                   fontSize: 28,
@@ -113,12 +115,12 @@ const V1Scene1: React.FC = () => {
                 يروي زيادة ويهدر ميه؟ 💧
               </div>
             </Entrance>
-            <Entrance delay={55}>
+            <Entrance delay={36}>
               <div
                 style={{
                   padding: "12px 24px",
                   borderRadius: 16,
-                  backgroundColor: "rgba(5, 12, 9, 0.78)",
+                  backgroundColor: "rgba(5, 12, 9, 0.84)",
                   border: `1px solid ${theme.colors.amberGlow}55`,
                   fontFamily: theme.fonts.arabic,
                   fontSize: 28,
@@ -133,17 +135,17 @@ const V1Scene1: React.FC = () => {
         </>
       ) : null}
 
-      {frame >= f9 && frame < f17 ? (
+      {frame >= fSpeaker && frame < fCollapse ? (
         <LowerThird
           name="محمود حاتم & بيشوي نسيم"
           role="معهد الكوزن المصري الياباني EJ-KOSEN · FarmLens"
-          startFrame={f9 + 8}
-          durationFrames={f17 - f9 - 12}
+          startFrame={fSpeaker + 4}
+          durationFrames={Math.max(30, fCollapse - fSpeaker - 8)}
         />
       ) : null}
 
-      {frame >= f17 ? (
-        <Sequence from={f17}>
+      {frame >= fCollapse ? (
+        <Sequence from={fCollapse}>
           <CinematicBrollLayer
             brollId="broll_02_lab_to_field_collapse"
             title="انهيار دقة المختبر في الحقل"
@@ -153,7 +155,7 @@ const V1Scene1: React.FC = () => {
           <ClaimBadge kind="literature" extra="Mohanty et al." position="top-left" />
           <ClaimBadge kind="broll" position="top-right" />
           <LabToFieldCollapse />
-          <Sequence from={58} durationInFrames={20}>
+          <Sequence from={sfxPreRoll} durationInFrames={20}>
             <Audio src={staticFile("sfx/alarm_pulse.wav")} volume={0.55} />
           </Sequence>
         </Sequence>
@@ -166,9 +168,10 @@ const V1Scene1: React.FC = () => {
 
 const V1Scene2: React.FC = () => {
   const frame = useCurrentFrame();
-  const { fps } = useVideoConfig();
-  const f16 = secToFrames(16);
-  const isFlatlinePart = frame >= f16;
+  const { fps, durationInFrames } = useVideoConfig();
+  const fFlatline = Math.round(durationInFrames * 0.50);
+  const isFlatlinePart = frame >= fFlatline;
+  const disconnectAt = Math.round((durationInFrames - fFlatline) * 0.25);
 
   const beamPulse = 0.7 + 0.3 * Math.sin(frame / 10);
   const leftEnter = spring({ frame, fps, config: theme.spring.smooth });
@@ -203,9 +206,8 @@ const V1Scene2: React.FC = () => {
         >
           <div
             style={{
-              backgroundColor: "rgba(5, 12, 9, 0.84)",
+              backgroundColor: "rgba(5, 12, 9, 0.86)",
               border: `1px solid ${theme.colors.crimsonGlow}55`,
-              backdropFilter: "blur(16px)",
               borderRadius: 26,
               padding: "30px 34px",
               display: "flex",
@@ -287,9 +289,9 @@ const V1Scene2: React.FC = () => {
           </div>
         </div>
       ) : (
-        <Sequence from={f16}>
-          <ECGFlatlineMonitor disconnectFrame={90} />
-          <Sequence from={88} durationInFrames={20}>
+        <Sequence from={fFlatline}>
+          <ECGFlatlineMonitor disconnectFrame={disconnectAt} />
+          <Sequence from={Math.max(0, disconnectAt - 2)} durationInFrames={20}>
             <Audio src={staticFile("sfx/alarm_pulse.wav")} volume={0.6} />
           </Sequence>
         </Sequence>
@@ -302,31 +304,32 @@ const V1Scene2: React.FC = () => {
 
 const V1Scene3: React.FC = () => {
   const frame = useCurrentFrame();
-  const f20 = secToFrames(20);
-  const f30 = secToFrames(30);
+  const { durationInFrames } = useVideoConfig();
+  const fPrism = Math.round(durationInFrames * 0.36);
+  const fRoot = Math.round(durationInFrames * 0.68);
+  const fAruco = Math.round(durationInFrames * 0.85);
 
   return (
-    <SceneWrapper accent={frame < secToFrames(12) ? theme.colors.crimson : theme.colors.emerald}>
+    <SceneWrapper accent={frame < fPrism ? theme.colors.crimson : theme.colors.emerald}>
       <SpeakerFrame
         clipId="v1_s3"
         title="محمود حاتم — البرهان الرياضي 0.594 → 0.01 وفصل الأدلة"
         beatNote="إثبات 0.594 بالرياضيات ثم منشور الأدلة الأربعة وعداد التدفق"
-        mode={frame >= f30 ? "split-right" : "hidden-audio-only"}
-        startFromSec={frame >= f30 ? 30 : 0}
+        mode={frame >= fAruco ? "split-right" : "hidden-audio-only"}
       />
 
-      {frame < f20 ? (
+      {frame < fRoot ? (
         <>
           <ClaimBadge kind="math" extra="تدقيق الكود" position="top-left" />
-          <MathProof0594AndPrism prismStartFrame={secToFrames(12)} />
-          <Sequence from={secToFrames(12) + 28} durationInFrames={36}>
+          <MathProof0594AndPrism prismStartFrame={fPrism} />
+          <Sequence from={fPrism + 18} durationInFrames={36}>
             <Audio src={staticFile("sfx/emerald_chime.wav")} volume={0.55} />
           </Sequence>
         </>
       ) : null}
 
-      {frame >= f20 && frame < f30 ? (
-        <Sequence from={f20}>
+      {frame >= fRoot && frame < fAruco ? (
+        <Sequence from={fRoot}>
           <CinematicBrollLayer
             brollId="broll_03_root_zone_cross_section"
             title="مقطع عرضي لمنطقة الجذور"
@@ -348,12 +351,12 @@ const V1Scene3: React.FC = () => {
           >
             {["مجس سطحي (Root Shallow)", "مجس عميق (Root Deep)", "عداد تدفق — لتر فعلي"].map(
               (label, idx) => (
-                <Entrance key={label} delay={idx * 10}>
+                <Entrance key={label} delay={idx * 6}>
                   <div
                     style={{
                       padding: "12px 22px",
                       borderRadius: 14,
-                      backgroundColor: "rgba(5, 12, 9, 0.82)",
+                      backgroundColor: "rgba(5, 12, 9, 0.84)",
                       border: `1px solid ${theme.colors.waterGlow}66`,
                       fontFamily: theme.fonts.arabic,
                       fontSize: 24,
@@ -370,7 +373,7 @@ const V1Scene3: React.FC = () => {
         </Sequence>
       ) : null}
 
-      {frame >= f30 ? (
+      {frame >= fAruco ? (
         <div
           dir="rtl"
           style={{
@@ -384,10 +387,10 @@ const V1Scene3: React.FC = () => {
             zIndex: 25,
           }}
         >
-          <Entrance delay={4}>
+          <Entrance delay={2}>
             <div
               style={{
-                backgroundColor: "rgba(5, 12, 9, 0.86)",
+                backgroundColor: "rgba(5, 12, 9, 0.88)",
                 border: `1px solid ${theme.colors.emeraldGlow}55`,
                 borderRadius: 24,
                 padding: "28px 34px",
@@ -464,26 +467,27 @@ const V1Scene3: React.FC = () => {
 
 const V1Scene4: React.FC = () => {
   const frame = useCurrentFrame();
-  const f6 = secToFrames(6);
-  const f14 = secToFrames(14);
-  const f24 = secToFrames(24);
+  const { durationInFrames } = useVideoConfig();
+  const fGate = Math.round(durationInFrames * 0.18);
+  const fPhone = Math.round(durationInFrames * 0.45);
+  const fProbe = Math.round(durationInFrames * 0.74);
 
   return (
-    <SceneWrapper accent={frame < f6 ? theme.colors.water : theme.colors.emerald}>
+    <SceneWrapper accent={frame < fGate ? theme.colors.water : theme.colors.emerald}>
       <SpeakerFrame
         clipId="v1_s4_peshoy"
         title="بيشوي نسيم — التشغيل المحلي ومنع التخمين"
         beatNote="ESP32 + Raspberry Pi · بوابة الجودة وتنظيف العدسة"
         mode={
-          frame < f6
+          frame < fGate
             ? "hidden-audio-only"
-            : frame < f14
+            : frame < fPhone
             ? "split-right"
             : "pip-bottom-right"
         }
       />
 
-      {frame < f6 ? (
+      {frame < fGate ? (
         <>
           <CinematicBrollLayer
             brollId="broll_04_node_on_tree_field"
@@ -499,7 +503,7 @@ const V1Scene4: React.FC = () => {
               right: theme.safeZone.x,
               padding: "16px 26px",
               borderRadius: 18,
-              backgroundColor: "rgba(5, 12, 9, 0.84)",
+              backgroundColor: "rgba(5, 12, 9, 0.86)",
               border: `1px solid ${theme.colors.waterGlow}55`,
               fontFamily: theme.fonts.mono,
               fontSize: 22,
@@ -513,7 +517,7 @@ const V1Scene4: React.FC = () => {
         </>
       ) : null}
 
-      {frame >= f6 && frame < f14 ? (
+      {frame >= fGate && frame < fPhone ? (
         <div
           style={{
             position: "absolute",
@@ -523,14 +527,14 @@ const V1Scene4: React.FC = () => {
             zIndex: 25,
           }}
         >
-          <Sequence from={f6}>
+          <Sequence from={fGate}>
             <QualityGateScanner />
           </Sequence>
         </div>
       ) : null}
 
-      {frame >= f14 && frame < f24 ? (
-        <Sequence from={f14}>
+      {frame >= fPhone && frame < fProbe ? (
+        <Sequence from={fPhone}>
           <Camera25D zoomFrom={0.98} zoomTo={1.03}>
             <AbsoluteFill
               style={{
@@ -546,11 +550,11 @@ const V1Scene4: React.FC = () => {
                 rotateY={-10}
                 height={580}
               />
-              <Entrance delay={12}>
+              <Entrance delay={8}>
                 <div
                   dir="rtl"
                   style={{
-                    backgroundColor: "rgba(5, 12, 9, 0.86)",
+                    backgroundColor: "rgba(5, 12, 9, 0.88)",
                     border: `1.5px solid ${theme.colors.amberGlow}88`,
                     borderRadius: 22,
                     padding: "26px 34px",
@@ -586,8 +590,8 @@ const V1Scene4: React.FC = () => {
         </Sequence>
       ) : null}
 
-      {frame >= f24 ? (
-        <Sequence from={f24}>
+      {frame >= fProbe ? (
+        <Sequence from={fProbe}>
           <AbsoluteFill
             style={{
               justifyContent: "center",
@@ -642,21 +646,20 @@ const V1Scene4: React.FC = () => {
 
 const V1Scene5: React.FC = () => {
   const frame = useCurrentFrame();
-  const f10 = secToFrames(10);
-  const f19 = secToFrames(19);
-  const f22 = secToFrames(22);
+  const { durationInFrames } = useVideoConfig();
+  const fPhones = Math.round(durationInFrames * 0.34);
+  const fPhase2 = Math.round(durationInFrames * 0.64);
 
   return (
-    <SceneWrapper accent={frame >= f19 ? theme.colors.amber : theme.colors.emerald}>
+    <SceneWrapper accent={frame >= fPhase2 ? theme.colors.amber : theme.colors.emerald}>
       <SpeakerFrame
         clipId="v1_s5"
         title="محمود حاتم — التحقق المعملي، التطبيق، وأهداف المرحلة الثانية"
         beatNote="3 اختبارات HIL · جولة 3D للتطبيق · أهداف المرحلة الثانية بشفافية"
-        mode={frame >= f19 && frame < f22 ? "hero" : "hidden-audio-only"}
-        startFromSec={frame >= f19 ? 19 : 0}
+        mode="hidden-audio-only"
       />
 
-      {frame < f10 ? (
+      {frame < fPhones ? (
         <>
           <ClaimBadge kind="hil" position="top-left" />
           <AbsoluteFill
@@ -690,9 +693,9 @@ const V1Scene5: React.FC = () => {
                 نتائج حقن الأعطال المعملية (المرحلة الأولى)
               </div>
               {[
-                { text: "فصل حساس التربة ← غير متاح (بدون 50% وهمية)", delay: 18 },
-                { text: "تغبيش العدسة ← امتناع تلقائي عن التخمين", delay: 48 },
-                { text: "نبتة سليمة 99% ← V = 0.01 (صفر إنذار كاذب)", delay: 78 },
+                { text: "فصل حساس التربة ← غير متاح (بدون 50% وهمية)", delay: 10 },
+                { text: "تغبيش العدسة ← امتناع تلقائي عن التخمين", delay: 28 },
+                { text: "نبتة سليمة 99% ← V = 0.01 (صفر إنذار كاذب)", delay: 46 },
               ].map((item) => (
                 <Entrance key={item.text} delay={item.delay}>
                   <div
@@ -713,20 +716,20 @@ const V1Scene5: React.FC = () => {
               ))}
             </div>
           </AbsoluteFill>
-          <Sequence from={16} durationInFrames={8}>
+          <Sequence from={8} durationInFrames={8}>
             <Audio src={staticFile("sfx/tech_tick.wav")} volume={0.65} />
           </Sequence>
-          <Sequence from={46} durationInFrames={8}>
+          <Sequence from={26} durationInFrames={8}>
             <Audio src={staticFile("sfx/tech_tick.wav")} volume={0.65} />
           </Sequence>
-          <Sequence from={76} durationInFrames={8}>
+          <Sequence from={44} durationInFrames={8}>
             <Audio src={staticFile("sfx/tech_tick.wav")} volume={0.65} />
           </Sequence>
         </>
       ) : null}
 
-      {frame >= f10 && frame < f19 ? (
-        <Sequence from={f10}>
+      {frame >= fPhones && frame < fPhase2 ? (
+        <Sequence from={fPhones}>
           <ClaimBadge kind="advisory" position="top-left" />
           <Camera25D zoomFrom={0.98} zoomTo={1.03}>
             <AbsoluteFill
@@ -747,13 +750,13 @@ const V1Scene5: React.FC = () => {
               <SpecularPhoneStage
                 src="assets/framed/04_dashboard_blight_alert_voiceover_ar_dark.png"
                 rotateY={0}
-                delay={8}
+                delay={6}
                 height={600}
               />
               <SpecularPhoneStage
                 src="assets/framed/05_dashboard_water_stress_en_light.png"
                 rotateY={12}
-                delay={16}
+                delay={12}
                 height={560}
               />
             </AbsoluteFill>
@@ -761,8 +764,8 @@ const V1Scene5: React.FC = () => {
         </Sequence>
       ) : null}
 
-      {frame >= f22 ? (
-        <Sequence from={f22}>
+      {frame >= fPhase2 ? (
+        <Sequence from={fPhase2}>
           <ClaimBadge kind="phase2" position="top-left" />
           <Phase2Gauges />
         </Sequence>
@@ -775,10 +778,11 @@ const V1Scene5: React.FC = () => {
 
 const V1Scene6: React.FC = () => {
   const frame = useCurrentFrame();
+  const { durationInFrames } = useVideoConfig();
   const pillars = [
-    { atSec: 1.0, title: "إيه اللي شايفه", tag: "V / W" },
-    { atSec: 3.0, title: "إيه اللي مش متأكد منه", tag: "Q" },
-    { atSec: 5.0, title: "إيه الخطوة الجاية", tag: "A" },
+    { atRatio: 0.10, title: "إيه اللي شايفه", tag: "V / W" },
+    { atRatio: 0.32, title: "إيه اللي مش متأكد منه", tag: "Q" },
+    { atRatio: 0.54, title: "إيه الخطوة الجاية", tag: "A" },
   ];
 
   return (
@@ -804,7 +808,7 @@ const V1Scene6: React.FC = () => {
         }}
       >
         {pillars.map((p) => {
-          const start = secToFrames(p.atSec);
+          const start = Math.round(durationInFrames * p.atRatio);
           if (frame < start) return null;
           return (
             <Sequence key={p.tag} from={start} layout="none">
@@ -813,7 +817,7 @@ const V1Scene6: React.FC = () => {
                   style={{
                     padding: "16px 26px",
                     borderRadius: 18,
-                    backgroundColor: "rgba(5, 12, 9, 0.86)",
+                    backgroundColor: "rgba(5, 12, 9, 0.88)",
                     border: `1px solid ${theme.colors.emeraldGlow}66`,
                     display: "flex",
                     alignItems: "center",
@@ -855,7 +859,7 @@ const V1Scene6: React.FC = () => {
 const V1Scene7AndStinger: React.FC = () => {
   const frame = useCurrentFrame();
   const s7Frames = getClip("v1_s7").durationFrames;
-  const fHalf = Math.round(s7Frames * 0.45);
+  const fHalf = Math.round(s7Frames * 0.48);
 
   return (
     <SceneWrapper accent={theme.colors.emerald}>
@@ -897,17 +901,16 @@ export const Video1Scientific: React.FC = () => {
   const s5 = getClip("v1_s5").durationFrames;
   const s6 = getClip("v1_s6_peshoy").durationFrames;
   const s7 = getClip("v1_s7").durationFrames;
-  const stinger = secToFrames(3.0);
+  const stinger = secToFrames(2.5);
 
-  const overlap = 6;
   const t1 = 0;
-  const t2 = t1 + s1 - overlap;
-  const t3 = t2 + s2 - overlap;
-  const t4 = t3 + s3 - overlap;
-  const t5 = t4 + s4 - overlap;
-  const t6 = t5 + s5 - overlap;
-  const t7 = t6 + s6 - overlap;
-  const total = t7 + s7 + stinger;
+  const t2 = t1 + s1 - J_CUT_FRAMES;
+  const t3 = t2 + s2 - J_CUT_FRAMES;
+  const t4 = t3 + s3 - J_CUT_FRAMES;
+  const t5 = t4 + s4 - J_CUT_FRAMES;
+  const t6 = t5 + s5 - J_CUT_FRAMES;
+  const t7 = t6 + s6 - J_CUT_FRAMES;
+  const total = Math.min(3600, t7 + s7 + stinger);
 
   const musicSrc = manifest.musicBed || "sfx/ambient_bed_fallback.wav";
 
@@ -917,7 +920,7 @@ export const Video1Scientific: React.FC = () => {
         src={staticFile(musicSrc)}
         loop
         volume={(f) => {
-          if (f < 24 || f > total - stinger) return 0.2;
+          if (f < 20 || f > total - stinger) return 0.2;
           return 0.08;
         }}
       />
@@ -940,7 +943,7 @@ export const Video1Scientific: React.FC = () => {
       <Sequence from={t6} durationInFrames={s6}>
         <V1Scene6 />
       </Sequence>
-      <Sequence from={t7} durationInFrames={s7 + stinger}>
+      <Sequence from={t7} durationInFrames={Math.max(1, total - t7)}>
         <V1Scene7AndStinger />
       </Sequence>
     </AbsoluteFill>

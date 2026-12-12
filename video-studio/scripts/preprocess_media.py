@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
 """
-FarmLens Broadcast Audio Mastering & Media Conforming Pipeline
-Implements EBU R128 two-pass loudnorm (-16 LUFS), 30fps CFR conform,
-48 kHz audio lock, optional Peshoy repeat trim, Omni Flash B-roll conform,
-and manifest.json generation for Remotion.
+FarmLens Broadcast Audio Mastering & Smart Multi-Take Cutter (2:00 Hard-Cap Edition)
+- Reads media/trim_spec.json for explicit multi-take keep intervals OR smart pause tightening
+- Masters all speaker clips with two-pass EBU R128 (-16 LUFS) + 30fps CFR + 48 kHz AAC
+- Splices cut takes cleanly with 30 ms audio crossfades (zero clicks)
+- Conforms Omni Flash B-roll to silent 1920x1080 @ 30fps
+- Emits media/processed/manifest.json + enforces <= 120.0s per-video budget report
 """
 
 from __future__ import annotations
@@ -15,28 +17,31 @@ import sys
 from pathlib import Path
 from typing import Any
 
-# Toggle to invisibly excise Peshoy's duplicated sentence in v1_s4_peshoy.mp4 (0:05–0:22)
-TRIM_PESHOY_REPEAT = True
-
 ROOT = Path(__file__).resolve().parent.parent
 RAW_DIR = ROOT / "media" / "raw"
 PROCESSED_DIR = ROOT / "media" / "processed"
 MUSIC_DIR = ROOT / "media" / "music"
+TRIM_SPEC_PATH = ROOT / "media" / "trim_spec.json"
 
+HARD_CAP_SEC = 120.0
+STINGER_SEC = 2.5
+J_CUT_OVERLAP_SEC = 0.30
+
+# 2:00 Hard-Cap Default Budgets (each video <= 120.0s standalone!)
 SPEAKER_CLIPS: dict[str, dict[str, Any]] = {
     # Peshoy's 4 clips
-    "v1_s2_peshoy": {"folder": "peshoy", "filename": "v1_s2_peshoy.mp4", "defaultSec": 32.1},
-    "v1_s4_peshoy": {"folder": "peshoy", "filename": "v1_s4_peshoy.mp4", "defaultSec": 44.9},
-    "v1_s6_peshoy": {"folder": "peshoy", "filename": "v1_s6_peshoy.mp4", "defaultSec": 10.7},
-    "v2_peshoy": {"folder": "peshoy", "filename": "v2_peshoy.mp4", "defaultSec": 32.3},
-    # Mahmoud's 7 clips
-    "v1_s1": {"folder": "mahmoud", "filename": "v1_s1.mp4", "defaultSec": 27.0},
-    "v1_s3": {"folder": "mahmoud", "filename": "v1_s3.mp4", "defaultSec": 36.0},
-    "v1_s5": {"folder": "mahmoud", "filename": "v1_s5.mp4", "defaultSec": 32.0},
-    "v1_s7": {"folder": "mahmoud", "filename": "v1_s7.mp4", "defaultSec": 5.5},
-    "v2_s1": {"folder": "mahmoud", "filename": "v2_s1.mp4", "defaultSec": 16.0},
-    "v2_s3": {"folder": "mahmoud", "filename": "v2_s3.mp4", "defaultSec": 40.0},
-    "v2_s4": {"folder": "mahmoud", "filename": "v2_s4.mp4", "defaultSec": 41.0},
+    "v1_s2_peshoy": {"folder": "peshoy", "filename": "v1_s2_peshoy.mp4", "defaultSec": 31.0},
+    "v1_s4_peshoy": {"folder": "peshoy", "filename": "v1_s4_peshoy.mp4", "defaultSec": 29.0},
+    "v1_s6_peshoy": {"folder": "peshoy", "filename": "v1_s6_peshoy.mp4", "defaultSec": 9.5},
+    "v2_peshoy": {"folder": "peshoy", "filename": "v2_peshoy.mp4", "defaultSec": 29.5},
+    # Mahmoud's 7 condensed clips (2:00 budget per video)
+    "v1_s1": {"folder": "mahmoud", "filename": "v1_s1.mp4", "defaultSec": 14.0},
+    "v1_s3": {"folder": "mahmoud", "filename": "v1_s3.mp4", "defaultSec": 16.5},
+    "v1_s5": {"folder": "mahmoud", "filename": "v1_s5.mp4", "defaultSec": 14.5},
+    "v1_s7": {"folder": "mahmoud", "filename": "v1_s7.mp4", "defaultSec": 3.5},
+    "v2_s1": {"folder": "mahmoud", "filename": "v2_s1.mp4", "defaultSec": 14.0},
+    "v2_s3": {"folder": "mahmoud", "filename": "v2_s3.mp4", "defaultSec": 35.5},
+    "v2_s4": {"folder": "mahmoud", "filename": "v2_s4.mp4", "defaultSec": 36.5},
 }
 
 BROLL_CLIPS: dict[str, dict[str, Any]] = {
@@ -55,8 +60,8 @@ BASE_AUDIO_CHAIN = (
 )
 
 
-def run_cmd(cmd: list[str], capture: bool = True) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(cmd, text=True, capture_output=capture, check=False)
+def run_cmd(cmd: list[str]) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(cmd, text=True, capture_output=True, check=False)
 
 
 def probe_duration(path: Path) -> float:
@@ -70,56 +75,122 @@ def probe_duration(path: Path) -> float:
         return 0.0
 
 
+def load_trim_spec() -> dict[str, Any]:
+    if TRIM_SPEC_PATH.exists():
+        return json.loads(TRIM_SPEC_PATH.read_text(encoding="utf-8"))
+    return {"hardCapSec": HARD_CAP_SEC, "crossfadeSec": 0.03, "maxInternalPauseSec": 0.35, "clips": {}}
+
+
 def measure_loudnorm(path: Path) -> dict[str, Any]:
     af = f"{BASE_AUDIO_CHAIN},loudnorm=I=-16:TP=-1.5:LRA=9:print_format=json"
     res = run_cmd(["ffmpeg", "-i", str(path), "-vn", "-af", af, "-f", "null", "-"])
-    stderr = res.stderr or ""
-    match = re.search(r"\{[^{}]*\"input_i\"[^{}]*\}", stderr, re.DOTALL)
+    match = re.search(r"\{[^{}]*\"input_i\"[^{}]*\}", res.stderr or "", re.DOTALL)
     if not match:
-        return {
-            "input_i": "-18.0",
-            "input_tp": "-2.0",
-            "input_lra": "6.0",
-            "input_thresh": "-28.0",
-        }
+        return {"input_i": "-18.0", "input_tp": "-2.0", "input_lra": "6.0", "input_thresh": "-28.0"}
     return json.loads(match.group(0))
 
 
-def detect_repeat_cut_points(path: Path) -> tuple[float, float]:
-    """Find clean silence boundaries around the repeated clause (0:11–0:22) in v1_s4_peshoy."""
+def detect_silences(path: Path, noise_db: str = "-35dB", min_dur: float = 0.30) -> list[tuple[float, float]]:
     res = run_cmd([
         "ffmpeg", "-i", str(path), "-vn",
-        "-af", "silencedetect=n=-35dB:d=0.25", "-f", "null", "-",
+        "-af", f"silencedetect=n={noise_db}:d={min_dur}", "-f", "null", "-",
     ])
     silences: list[tuple[float, float]] = []
-    current_start: float | None = None
+    cur_start: float | None = None
     for line in (res.stderr or "").splitlines():
-        m_start = re.search(r"silence_start:\s*([0-9.]+)", line)
-        m_end = re.search(r"silence_end:\s*([0-9.]+)", line)
-        if m_start:
-            current_start = float(m_start.group(1))
-        elif m_end and current_start is not None:
-            silences.append((current_start, float(m_end.group(1))))
-            current_start = None
-
-    # Default cut removes the repeated second phrasing (~11.5s to ~22.0s), keeping first statement intact
-    cut_start = 11.5
-    cut_end = 22.0
-    for s, e in silences:
-        mid = (s + e) / 2.0
-        if 10.0 <= mid <= 13.5:
-            cut_start = round(mid, 3)
-            break
-    for s, e in silences:
-        mid = (s + e) / 2.0
-        if 20.5 <= mid <= 23.0:
-            cut_end = round(mid, 3)
-            break
-    return cut_start, cut_end
+        ms = re.search(r"silence_start:\s*([0-9.]+)", line)
+        me = re.search(r"silence_end:\s*([0-9.]+)", line)
+        if ms:
+            cur_start = float(ms.group(1))
+        elif me and cur_start is not None:
+            silences.append((float(cur_start), float(me.group(1))))
+            cur_start = None
+    return silences
 
 
-def master_speaker_clip(clip_id: str, raw_path: Path, out_path: Path) -> dict[str, Any]:
-    print(f"[master] Processing speaker clip: {clip_id} ({raw_path.name})")
+def compute_keep_segments(
+    clip_id: str,
+    raw_path: Path,
+    raw_dur: float,
+    clip_spec: dict[str, Any],
+    global_spec: dict[str, Any],
+) -> tuple[list[tuple[float, float]], list[str]]:
+    notes: list[str] = []
+    explicit_keep = clip_spec.get("keep")
+    if explicit_keep and isinstance(explicit_keep, list):
+        segs = [(max(0.0, float(s)), min(raw_dur, float(e))) for s, e in explicit_keep if float(e) > float(s) + 0.08]
+        notes.append(f"explicit_keep({len(segs)} segs)")
+        return segs, notes
+
+    silences = detect_silences(raw_path)
+
+    # 1) Special case: Peshoy repeat excise in v1_s4_peshoy (0:11.5 - 0:22.0)
+    if clip_id == "v1_s4_peshoy" and clip_spec.get("exciseRepeat", True):
+        cut_start, cut_end = 11.5, 22.0
+        for s, e in silences:
+            mid = (s + e) / 2.0
+            if 10.0 <= mid <= 13.5:
+                cut_start = round(mid, 3)
+                break
+        for s, e in silences:
+            mid = (s + e) / 2.0
+            if 20.5 <= mid <= 23.0:
+                cut_end = round(mid, 3)
+                break
+        base_segs = [(0.0, cut_start), (cut_end, raw_dur)]
+        notes.append(f"excised_repeat({cut_start:.2f}s..{cut_end:.2f}s)")
+    else:
+        base_segs = [(0.0, raw_dur)]
+
+    # 2) Auto-trim leading/trailing silence & tighten long internal pauses (> maxInternalPauseSec)
+    if not clip_spec.get("tightenPauses", False):
+        return base_segs, notes
+
+    pad = 0.14
+    max_pause = float(global_spec.get("maxInternalPauseSec", 0.35))
+    refined: list[tuple[float, float]] = []
+
+    for seg_s, seg_e in base_segs:
+        cur = seg_s
+        for sil_s, sil_e in silences:
+            if sil_e <= seg_s or sil_s >= seg_e:
+                continue
+            overlap_s = max(seg_s, sil_s)
+            overlap_e = min(seg_e, sil_e)
+            sil_len = overlap_e - overlap_s
+
+            # Leading silence
+            if overlap_s <= seg_s + 0.15 and sil_len > 0.25:
+                cur = max(cur, overlap_e - pad)
+                continue
+            # Trailing silence
+            if overlap_e >= seg_e - 0.15 and sil_len > 0.25:
+                seg_e = min(seg_e, overlap_s + pad)
+                continue
+            # Long internal pause -> collapse to max_pause
+            if sil_len > max_pause + 0.15:
+                end_part = min(seg_e, overlap_s + max_pause * 0.5)
+                if end_part > cur + 0.15:
+                    refined.append((round(cur, 3), round(end_part, 3)))
+                cur = max(cur, overlap_e - max_pause * 0.5)
+
+        if seg_e > cur + 0.15:
+            refined.append((round(cur, 3), round(seg_e, 3)))
+
+    if refined and (len(refined) > 1 or refined[0][0] > 0.2 or refined[0][1] < raw_dur - 0.2):
+        notes.append(f"tightened({len(refined)} segs)")
+        return refined, notes
+    return base_segs, notes
+
+
+def master_speaker_clip(
+    clip_id: str,
+    raw_path: Path,
+    out_path: Path,
+    clip_spec: dict[str, Any],
+    global_spec: dict[str, Any],
+) -> dict[str, Any]:
+    raw_dur = probe_duration(raw_path)
     stats = measure_loudnorm(raw_path)
     mi = stats.get("input_i", "-18.0")
     mtp = stats.get("input_tp", "-2.0")
@@ -132,40 +203,11 @@ def master_speaker_clip(clip_id: str, raw_path: Path, out_path: Path) -> dict[st
         f"measured_I={mi}:measured_TP={mtp}:measured_LRA={mlra}:measured_thresh={mth}:linear=true"
     )
 
-    extra_info: dict[str, Any] = {}
-    if clip_id == "v1_s4_peshoy" and TRIM_PESHOY_REPEAT:
-        cut_start, cut_end = detect_repeat_cut_points(raw_path)
-        if cut_end > cut_start + 1.0:
-            print(f"[trim] Excising repeat in {clip_id}: {cut_start:.2f}s -> {cut_end:.2f}s (30ms crossfade)")
-            fc = (
-                f"[0:v]fps=30,format=yuv420p,split=2[v1][v2];"
-                f"[v1]trim=0:{cut_start},setpts=PTS-STARTPTS[vt1];"
-                f"[v2]trim=start={cut_end},setpts=PTS-STARTPTS[vt2];"
-                f"[vt1][vt2]concat=n=2:v=1:a=0[vout];"
-                f"[0:a]{af},asplit=2[a1][a2];"
-                f"[a1]atrim=0:{cut_start},asetpts=PTS-STARTPTS[at1];"
-                f"[a2]atrim=start={cut_end},asetpts=PTS-STARTPTS[at2];"
-                f"[at1][at2]acrossfade=d=0.03:c1=tri:c2=tri[aout]"
-            )
-            cmd = [
-                "ffmpeg", "-y", "-i", str(raw_path),
-                "-filter_complex", fc,
-                "-map", "[vout]", "-map", "[aout]",
-                "-c:v", "libx264", "-crf", "16", "-preset", "fast",
-                "-c:a", "aac", "-ar", "48000", "-b:a", "192k",
-                str(out_path),
-            ]
-            res = run_cmd(cmd)
-            if res.returncode == 0:
-                extra_info["repeatTrimmed"] = True
-                extra_info["cutRange"] = [cut_start, cut_end]
-            else:
-                print(f"[warn] Repeat trim failed for {clip_id}, falling back to untrimmed:\n{res.stderr}")
-                extra_info["repeatTrimmed"] = False
-        else:
-            extra_info["repeatTrimmed"] = False
+    keep_segs, notes = compute_keep_segments(clip_id, raw_path, raw_dur, clip_spec, global_spec)
+    cf = float(global_spec.get("crossfadeSec", 0.03))
+    print(f"[master] {clip_id}: raw={raw_dur:.2f}s | notes={notes or ['full']}")
 
-    if not out_path.exists() or (clip_id == "v1_s4_peshoy" and TRIM_PESHOY_REPEAT and not extra_info.get("repeatTrimmed")):
+    if len(keep_segs) == 1 and keep_segs[0][0] <= 0.05 and keep_segs[0][1] >= raw_dur - 0.05:
         cmd = [
             "ffmpeg", "-y", "-i", str(raw_path),
             "-vf", "fps=30,format=yuv420p",
@@ -174,19 +216,66 @@ def master_speaker_clip(clip_id: str, raw_path: Path, out_path: Path) -> dict[st
             "-c:a", "aac", "-ar", "48000", "-b:a", "192k",
             str(out_path),
         ]
-        res = run_cmd(cmd)
-        if res.returncode != 0:
-            raise RuntimeError(f"FFmpeg failed for {clip_id}:\n{res.stderr}")
+    elif len(keep_segs) == 1:
+        s, e = keep_segs[0]
+        cmd = [
+            "ffmpeg", "-y", "-i", str(raw_path),
+            "-vf", f"fps=30,format=yuv420p,trim=start={s}:end={e},setpts=PTS-STARTPTS",
+            "-af", f"{af},atrim=start={s}:end={e},asetpts=PTS-STARTPTS",
+            "-c:v", "libx264", "-crf", "16", "-preset", "fast",
+            "-c:a", "aac", "-ar", "48000", "-b:a", "192k",
+            str(out_path),
+        ]
+    else:
+        n = len(keep_segs)
+        v_splits = "".join(f"[v{i}]" for i in range(n))
+        a_splits = "".join(f"[a{i}]" for i in range(n))
+        parts = [
+            f"[0:v]fps=30,format=yuv420p,split={n}{v_splits}",
+            f"[0:a]{af},asplit={n}{a_splits}",
+        ]
+        v_outs = []
+        a_outs = []
+        for i, (s, e) in enumerate(keep_segs):
+            parts.append(f"[v{i}]trim=start={s}:end={e},setpts=PTS-STARTPTS[vt{i}]")
+            parts.append(f"[a{i}]atrim=start={s}:end={e},asetpts=PTS-STARTPTS[at{i}]")
+            v_outs.append(f"[vt{i}]")
+            a_outs.append(f"[at{i}]")
+        parts.append(f"{''.join(v_outs)}concat=n={n}:v=1:a=0[vout]")
+
+        # Chain 30ms acrossfades across audio segments
+        prev = a_outs[0]
+        for i in range(1, n):
+            nxt = a_outs[i]
+            out_lbl = "[aout]" if i == n - 1 else f"[ax{i}]"
+            parts.append(f"{prev}{nxt}acrossfade=d={cf}:c1=tri:c2=tri{out_lbl}")
+            prev = out_lbl
+
+        fc = ";".join(parts)
+        cmd = [
+            "ffmpeg", "-y", "-i", str(raw_path),
+            "-filter_complex", fc,
+            "-map", "[vout]", "-map", "[aout]",
+            "-c:v", "libx264", "-crf", "16", "-preset", "fast",
+            "-c:a", "aac", "-ar", "48000", "-b:a", "192k",
+            str(out_path),
+        ]
+
+    res = run_cmd(cmd)
+    if res.returncode != 0:
+        raise RuntimeError(f"FFmpeg failed for {clip_id}:\n{res.stderr}")
 
     post_stats = measure_loudnorm(out_path)
     dur = probe_duration(out_path)
     entry: dict[str, Any] = {
         "exists": True,
+        "rawDurationSec": raw_dur,
         "durationSec": dur,
         "durationFrames": max(1, round(dur * 30)),
         "file": f"media/processed/{out_path.name}",
         "measuredLufs": float(post_stats.get("input_i", -16.0)),
-        **extra_info,
+        "keepSegments": keep_segs,
+        "editNotes": notes,
     }
 
     if clip_id == "v2_s4":
@@ -203,7 +292,7 @@ def master_speaker_clip(clip_id: str, raw_path: Path, out_path: Path) -> dict[st
 
 
 def conform_broll_clip(clip_id: str, raw_path: Path, out_path: Path) -> dict[str, Any]:
-    print(f"[broll] Conforming {clip_id} ({raw_path.name}) to 1920x1080 @ 30fps silent")
+    print(f"[broll] Conforming {clip_id} -> 1920x1080 @ 30fps silent")
     vf = (
         "scale=1920:1080:force_original_aspect_ratio=increase,"
         "crop=1920:1080,fps=30,eq=contrast=1.04:saturation=1.05,format=yuv420p"
@@ -226,13 +315,24 @@ def conform_broll_clip(clip_id: str, raw_path: Path, out_path: Path) -> dict[str
     }
 
 
+def compute_video_budget(clips: dict[str, Any], ids: list[str]) -> float:
+    raw_sum = sum(float(clips[cid]["durationSec"]) for cid in ids)
+    overlaps = max(0, len(ids) - 1) * J_CUT_OVERLAP_SEC
+    return round(raw_sum + STINGER_SEC - overlaps, 2)
+
+
 def main() -> int:
     PROCESSED_DIR.mkdir(parents=True, exist_ok=True)
+    trim_spec = load_trim_spec()
+    clips_spec = trim_spec.get("clips", {})
+
     manifest: dict[str, Any] = {
         "fps": 30,
         "width": 1920,
         "height": 1080,
-        "trimPeshoyRepeat": TRIM_PESHOY_REPEAT,
+        "hardCapSec": HARD_CAP_SEC,
+        "stingerSec": STINGER_SEC,
+        "jCutOverlapSec": J_CUT_OVERLAP_SEC,
         "clips": {},
         "musicBed": None,
     }
@@ -241,7 +341,9 @@ def main() -> int:
         raw_path = RAW_DIR / meta["folder"] / meta["filename"]
         out_path = PROCESSED_DIR / meta["filename"]
         if raw_path.exists():
-            manifest["clips"][clip_id] = master_speaker_clip(clip_id, raw_path, out_path)
+            manifest["clips"][clip_id] = master_speaker_clip(
+                clip_id, raw_path, out_path, clips_spec.get(clip_id, {}), trim_spec
+            )
         else:
             default_sec = float(meta["defaultSec"])
             manifest["clips"][clip_id] = {
@@ -269,7 +371,6 @@ def main() -> int:
                 "measuredLufs": None,
             }
 
-    # Optional custom music bed in media/music/bed.mp3 or .wav
     for ext in ("mp3", "wav", "m4a"):
         cand = MUSIC_DIR / f"bed.{ext}"
         if cand.exists():
@@ -282,11 +383,27 @@ def main() -> int:
             manifest["musicBed"] = "media/processed/music_bed.wav"
             break
 
+    v1_sec = compute_video_budget(
+        manifest["clips"],
+        ["v1_s1", "v1_s2_peshoy", "v1_s3", "v1_s4_peshoy", "v1_s5", "v1_s6_peshoy", "v1_s7"],
+    )
+    v2_sec = compute_video_budget(
+        manifest["clips"],
+        ["v2_s1", "v2_peshoy", "v2_s3", "v2_s4"],
+    )
+    manifest["budget"] = {
+        "v1TotalSec": v1_sec,
+        "v2TotalSec": v2_sec,
+        "v1Within120s": v1_sec <= HARD_CAP_SEC,
+        "v2Within120s": v2_sec <= HARD_CAP_SEC,
+    }
+
     manifest_path = PROCESSED_DIR / "manifest.json"
     manifest_path.write_text(json.dumps(manifest, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     present = sum(1 for c in manifest["clips"].values() if c["exists"])
-    total = len(manifest["clips"])
-    print(f"[manifest] Wrote {manifest_path} ({present}/{total} clips present)")
+    print(f"[manifest] {present}/{len(manifest['clips'])} clips present")
+    print(f"[budget] Video 1 = {v1_sec:.2f}s / {HARD_CAP_SEC:.0f}s ({'OK' if v1_sec <= HARD_CAP_SEC else 'OVER BUDGET'})")
+    print(f"[budget] Video 2 = {v2_sec:.2f}s / {HARD_CAP_SEC:.0f}s ({'OK' if v2_sec <= HARD_CAP_SEC else 'OVER BUDGET'})")
     return 0
 
 

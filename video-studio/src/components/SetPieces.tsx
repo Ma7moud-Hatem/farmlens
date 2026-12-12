@@ -18,21 +18,25 @@ import { BiDi, Camera25D, Entrance } from "./FilmStack";
  */
 export const LabToFieldCollapse: React.FC = () => {
   const frame = useCurrentFrame();
-  const { fps } = useVideoConfig();
+  const { fps, durationInFrames } = useVideoConfig();
 
-  // Climb 0 -> 99.35 in 45 frames, hold 15 frames (45..60), drop 60..105
-  const climb = interpolate(frame, [0, 45], [0, 99.35], {
+  // Proportional timing inside whatever length v1_s1 gives the collapse beat
+  const climbEnd = Math.max(24, Math.round(durationInFrames * 0.28));
+  const holdEnd = climbEnd + 14;
+  const dropEnd = Math.max(holdEnd + 24, Math.round(durationInFrames * 0.62));
+
+  const climb = interpolate(frame, [0, climbEnd], [0, 99.35], {
     easing: theme.ease.out,
     extrapolateLeft: "clamp",
     extrapolateRight: "clamp",
   });
-  const collapseProgress = interpolate(frame, [60, 102], [0, 1], {
+  const collapseProgress = interpolate(frame, [holdEnd, dropEnd], [0, 1], {
     easing: theme.ease.dramatic,
     extrapolateLeft: "clamp",
     extrapolateRight: "clamp",
   });
 
-  const isCollapsed = frame >= 60;
+  const isCollapsed = frame >= holdEnd;
   const displayVal = isCollapsed
     ? interpolate(collapseProgress, [0, 1], [99.35, 31.4], {
         easing: theme.ease.dramatic,
@@ -62,12 +66,12 @@ export const LabToFieldCollapse: React.FC = () => {
 
   const barWidthPct = Math.max(8, Math.min(100, displayVal));
   const deltaSpring = spring({
-    frame: frame - 88,
+    frame: frame - (dropEnd - 10),
     fps,
     config: theme.spring.snappy,
   });
   const faoSpring = spring({
-    frame: frame - 18,
+    frame: frame - 12,
     fps,
     config: theme.spring.snappy,
   });
@@ -392,9 +396,9 @@ export const MathProof0594AndPrism: React.FC<{
 
   const isPrismAct = frame >= prismStartFrame;
 
-  // Act A: Coordinate Plot (0 .. prismStartFrame)
-  // Sweep c from 0 -> 0.99 over frames 24..180, then 18f+ hold
-  const cVal = interpolate(frame, [24, 180], [0, 0.99], {
+  // Act A: Coordinate Plot (0 .. prismStartFrame), reserving >= 16 frames hold at (99%, 0.594)
+  const plotEnd = Math.max(60, Math.min(180, prismStartFrame - 20));
+  const cVal = interpolate(frame, [14, plotEnd], [0, 0.99], {
     easing: theme.ease.inOut,
     extrapolateLeft: "clamp",
     extrapolateRight: "clamp",
@@ -420,7 +424,7 @@ export const MathProof0594AndPrism: React.FC<{
   const crossedThreshold = cVal >= 0.833;
 
   const alarmSpring = spring({
-    frame: frame - 180,
+    frame: frame - plotEnd,
     fps,
     config: theme.spring.snappy,
   });
@@ -432,7 +436,7 @@ export const MathProof0594AndPrism: React.FC<{
     fps,
     config: theme.spring.heavy,
   });
-  const rollV = interpolate(localPrism, [28, 86], [0.594, 0.01], {
+  const rollV = interpolate(localPrism, [16, 62], [0.594, 0.01], {
     easing: theme.ease.dramatic,
     extrapolateLeft: "clamp",
     extrapolateRight: "clamp",
@@ -449,14 +453,14 @@ export const MathProof0594AndPrism: React.FC<{
         </>
       ),
       color: theme.colors.emeraldGlow,
-      delay: 18,
+      delay: 10,
     },
     {
       tag: "W",
       title: "مياه الجذور",
       sub: "مجسين (سطحي + عميق) + عداد تدفق",
       color: theme.colors.waterGlow,
-      delay: 26,
+      delay: 16,
     },
     {
       tag: "Q",
@@ -468,14 +472,14 @@ export const MathProof0594AndPrism: React.FC<{
         </>
       ),
       color: theme.colors.amberGlow,
-      delay: 34,
+      delay: 22,
     },
     {
       tag: "A",
       title: "ثقة القرار",
       sub: "قرار إرشادي صادق للمزارع",
       color: theme.colors.text,
-      delay: 42,
+      delay: 28,
     },
   ];
 

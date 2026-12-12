@@ -36,6 +36,7 @@ node/firmware/include/secrets.h
 video-studio/node_modules/
 video-studio/out/
 video-studio/media/processed/
+video-studio/media/analysis/
 video-studio/media/raw/*/*.mp4
 video-studio/media/music/*.mp3
 video-studio/public/media

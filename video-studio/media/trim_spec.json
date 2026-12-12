@@ -1,0 +1,54 @@
+{
+  "_comment": "Per-clip keep intervals [startSec, endSec] for cutting repeated takes & dead air. Leave keep=null to auto-trim leading/trailing silence and tighten pauses.",
+  "hardCapSec": 120.0,
+  "crossfadeSec": 0.03,
+  "autoTrimLeadTrailSilence": true,
+  "maxInternalPauseSec": 0.35,
+  "clips": {
+    "v1_s2_peshoy": {
+      "keep": null,
+      "tightenPauses": true
+    },
+    "v1_s4_peshoy": {
+      "keep": null,
+      "exciseRepeat": true,
+      "tightenPauses": true
+    },
+    "v1_s6_peshoy": {
+      "keep": null,
+      "tightenPauses": true
+    },
+    "v2_peshoy": {
+      "keep": null,
+      "tightenPauses": true
+    },
+    "v1_s1": {
+      "keep": null,
+      "tightenPauses": true
+    },
+    "v1_s3": {
+      "keep": null,
+      "tightenPauses": true
+    },
+    "v1_s5": {
+      "keep": null,
+      "tightenPauses": true
+    },
+    "v1_s7": {
+      "keep": null,
+      "tightenPauses": true
+    },
+    "v2_s1": {
+      "keep": null,
+      "tightenPauses": true
+    },
+    "v2_s3": {
+      "keep": null,
+      "tightenPauses": true
+    },
+    "v2_s4": {
+      "keep": null,
+      "tightenPauses": false
+    }
+  }
+}

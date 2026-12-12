@@ -221,14 +221,24 @@ export const KineticCaption: React.FC<{
   timeOffsetSec?: number;
 }> = ({ clipId, timeOffsetSec = 0 }) => {
   const frame = useCurrentFrame();
-  const { fps } = useVideoConfig();
-  const t = frame / fps + timeOffsetSec;
-  const segments = CAPTIONS[clipId] || [];
-  const active = segments.find((s) => t >= s.startSec && t <= s.endSec);
+  const { fps, durationInFrames } = useVideoConfig();
+  const track = CAPTIONS[clipId];
+  if (!track) return null;
+
+  const actualDurSec = Math.max(0.5, durationInFrames / fps);
+  const scaleRatio = track.refDurationSec / actualDurSec;
+  const t = (frame / fps) * scaleRatio + timeOffsetSec;
+  const active = track.segments.find((s) => t >= s.startSec && t <= s.endSec);
   if (!active) return null;
 
-  const localFrame = Math.max(0, Math.round((t - active.startSec) * fps));
-  const remFrames = Math.max(0, Math.round((active.endSec - t) * fps));
+  const localFrame = Math.max(
+    0,
+    Math.round(((t - active.startSec) / scaleRatio) * fps)
+  );
+  const remFrames = Math.max(
+    0,
+    Math.round(((active.endSec - t) / scaleRatio) * fps)
+  );
   const enter = spring({ frame: localFrame, fps, config: theme.spring.snappy });
   const exit = interpolate(remFrames, [0, 8], [0, 1], {
     easing: theme.ease.in,
