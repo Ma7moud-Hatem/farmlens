@@ -36,7 +36,7 @@ import {
 import { getClip, manifest, secToFrames } from "../data/manifest";
 import { theme } from "../theme";
 
-const J_CUT_FRAMES = 9; // 0.30s smooth documentary overlap
+const J_CUT_FRAMES = 12; // 0.40s smooth documentary overlap
 
 export function getVideo1DurationFrames(): number {
   const s1 = getClip("v1_s1").durationFrames;
@@ -46,37 +46,41 @@ export function getVideo1DurationFrames(): number {
   const s5 = getClip("v1_s5").durationFrames;
   const s6 = getClip("v1_s6_peshoy").durationFrames;
   const s7 = getClip("v1_s7").durationFrames;
-  const stinger = secToFrames(2.5);
+  const stinger = secToFrames(manifest.stingerSec || 2.0);
   return Math.min(3600, s1 + s2 + s3 + s4 + s5 + s6 + s7 + stinger - 6 * J_CUT_FRAMES);
 }
 
 const SceneWrapper: React.FC<{
   accent?: string;
+  overlayMode?: boolean;
+  opaqueBg?: boolean;
   children: React.ReactNode;
-}> = ({ accent = theme.colors.emerald, children }) => (
-  <AbsoluteFill>
-    <BgMesh accent={accent} />
+}> = ({ accent = theme.colors.emerald, overlayMode = false, opaqueBg = true, children }) => (
+  <AbsoluteFill style={{ backgroundColor: "transparent" }}>
+    {!overlayMode || opaqueBg ? <BgMesh accent={accent} /> : null}
     {children}
-    <Grade tint={accent} strength={0.14} />
-    <ProceduralGrain opacity={0.03} />
+    <Grade tint={accent} strength={overlayMode && !opaqueBg ? 0.08 : 0.14} />
+    {!overlayMode || opaqueBg ? <ProceduralGrain opacity={0.03} /> : null}
     <Vignette />
   </AbsoluteFill>
 );
 
-const V1Scene1: React.FC = () => {
+const V1Scene1: React.FC<{ overlayMode?: boolean }> = ({ overlayMode = false }) => {
   const frame = useCurrentFrame();
   const { durationInFrames } = useVideoConfig();
-  const fSpeaker = Math.round(durationInFrames * 0.35);
-  const fCollapse = Math.round(durationInFrames * 0.58);
-  const sfxPreRoll = Math.max(0, Math.round((durationInFrames - fCollapse) * 0.32));
+  const fSpeaker = Math.round(durationInFrames * 0.45);
+  const fCollapse = Math.round(durationInFrames * 0.64);
+  const sfxPreRoll = Math.max(0, Math.round((durationInFrames - fCollapse) * 0.30));
 
   return (
-    <SceneWrapper accent={frame >= fCollapse + 24 ? theme.colors.crimson : theme.colors.emerald}>
+    <SceneWrapper accent={frame >= fCollapse + 24 ? theme.colors.crimson : theme.colors.emerald} overlayMode={overlayMode} opaqueBg={false}>
       <SpeakerFrame
         clipId="v1_s1"
         title="محمود حاتم — الهوك الإنساني وبداية القصة"
         beatNote="مزارع قدام ورقة دبلانة... دقة المعمل 99.35% بتنهار في الحقل لـ 31.4%!"
         mode={frame >= fSpeaker && frame < fCollapse ? "hero" : "hidden-audio-only"}
+        focus="right"
+        overlayMode={overlayMode}
       />
 
       {frame < fSpeaker ? (
@@ -85,6 +89,7 @@ const V1Scene1: React.FC = () => {
             brollId="broll_01_farmer_dilemma"
             title="حيرة المزارع أمام الورقة الذابلة"
             beatNote="لقطة سينمائية ذهبية لمزارع مصري يفحص ورقة طماطم"
+            overlayMode={overlayMode}
           />
           <ClaimBadge kind="broll" position="top-left" />
           <div
@@ -139,6 +144,7 @@ const V1Scene1: React.FC = () => {
         <LowerThird
           name="محمود حاتم & بيشوي نسيم"
           role="معهد الكوزن المصري الياباني EJ-KOSEN · FarmLens"
+          position="left"
           startFrame={fSpeaker + 4}
           durationFrames={Math.max(30, fCollapse - fSpeaker - 8)}
         />
@@ -151,13 +157,16 @@ const V1Scene1: React.FC = () => {
             title="انهيار دقة المختبر في الحقل"
             beatNote="تحوّل درامي من بيئة معملية معقمة إلى حقل طماطم حقيقي"
             dimOpacity={0.36}
+            overlayMode={overlayMode}
           />
           <ClaimBadge kind="literature" extra="Mohanty et al." position="top-left" />
           <ClaimBadge kind="broll" position="top-right" />
           <LabToFieldCollapse />
-          <Sequence from={sfxPreRoll} durationInFrames={20}>
-            <Audio src={staticFile("sfx/alarm_pulse.wav")} volume={0.55} />
-          </Sequence>
+          {!overlayMode ? (
+            <Sequence from={sfxPreRoll} durationInFrames={20}>
+              <Audio src={staticFile("sfx/alarm_pulse.wav")} volume={0.55} />
+            </Sequence>
+          ) : null}
         </Sequence>
       ) : null}
 
@@ -166,7 +175,7 @@ const V1Scene1: React.FC = () => {
   );
 };
 
-const V1Scene2: React.FC = () => {
+const V1Scene2: React.FC<{ overlayMode?: boolean }> = ({ overlayMode = false }) => {
   const frame = useCurrentFrame();
   const { fps, durationInFrames } = useVideoConfig();
   const fFlatline = Math.round(durationInFrames * 0.50);
@@ -177,12 +186,14 @@ const V1Scene2: React.FC = () => {
   const leftEnter = spring({ frame, fps, config: theme.spring.smooth });
 
   return (
-    <SceneWrapper accent={isFlatlinePart ? theme.colors.crimson : theme.colors.water}>
+    <SceneWrapper accent={isFlatlinePart ? theme.colors.crimson : theme.colors.water} overlayMode={overlayMode} opaqueBg={false}>
       <SpeakerFrame
         clipId="v1_s2_peshoy"
         title="بيشوي نسيم — فشل الأنظمة القديمة (50% + دمج)"
         beatNote="ليه الأنظمة الذكية القديمة كانت بتفشل؟ قيمة وهمية 50% عند فصل الحساس"
-        mode={isFlatlinePart ? "pip-bottom-right" : "split-right"}
+        mode={isFlatlinePart ? "pip-bottom-left" : "split-left"}
+        focus="left"
+        overlayMode={overlayMode}
       />
 
       <ClaimBadge kind="math" extra="تدقيق الكود" position="top-left" />
@@ -193,7 +204,7 @@ const V1Scene2: React.FC = () => {
           style={{
             position: "absolute",
             top: 110,
-            left: theme.safeZone.x,
+            right: theme.safeZone.x,
             width: "46%",
             bottom: 140,
             display: "flex",
@@ -291,9 +302,11 @@ const V1Scene2: React.FC = () => {
       ) : (
         <Sequence from={fFlatline}>
           <ECGFlatlineMonitor disconnectFrame={disconnectAt} />
-          <Sequence from={Math.max(0, disconnectAt - 2)} durationInFrames={20}>
-            <Audio src={staticFile("sfx/alarm_pulse.wav")} volume={0.6} />
-          </Sequence>
+          {!overlayMode ? (
+            <Sequence from={Math.max(0, disconnectAt - 2)} durationInFrames={20}>
+              <Audio src={staticFile("sfx/alarm_pulse.wav")} volume={0.6} />
+            </Sequence>
+          ) : null}
         </Sequence>
       )}
 
@@ -302,7 +315,7 @@ const V1Scene2: React.FC = () => {
   );
 };
 
-const V1Scene3: React.FC = () => {
+const V1Scene3: React.FC<{ overlayMode?: boolean }> = ({ overlayMode = false }) => {
   const frame = useCurrentFrame();
   const { durationInFrames } = useVideoConfig();
   const fPrism = Math.round(durationInFrames * 0.36);
@@ -310,21 +323,29 @@ const V1Scene3: React.FC = () => {
   const fAruco = Math.round(durationInFrames * 0.85);
 
   return (
-    <SceneWrapper accent={frame < fPrism ? theme.colors.crimson : theme.colors.emerald}>
+    <SceneWrapper
+      accent={frame < fPrism ? theme.colors.crimson : theme.colors.emerald}
+      overlayMode={overlayMode}
+      opaqueBg={frame < fRoot}
+    >
       <SpeakerFrame
         clipId="v1_s3"
         title="محمود حاتم — البرهان الرياضي 0.594 → 0.01 وفصل الأدلة"
         beatNote="إثبات 0.594 بالرياضيات ثم منشور الأدلة الأربعة وعداد التدفق"
         mode={frame >= fAruco ? "split-right" : "hidden-audio-only"}
+        focus="right"
+        overlayMode={overlayMode}
       />
 
       {frame < fRoot ? (
         <>
           <ClaimBadge kind="math" extra="تدقيق الكود" position="top-left" />
           <MathProof0594AndPrism prismStartFrame={fPrism} />
-          <Sequence from={fPrism + 18} durationInFrames={36}>
-            <Audio src={staticFile("sfx/emerald_chime.wav")} volume={0.55} />
-          </Sequence>
+          {!overlayMode ? (
+            <Sequence from={fPrism + 18} durationInFrames={36}>
+              <Audio src={staticFile("sfx/emerald_chime.wav")} volume={0.55} />
+            </Sequence>
+          ) : null}
         </>
       ) : null}
 
@@ -335,6 +356,7 @@ const V1Scene3: React.FC = () => {
             title="مقطع عرضي لمنطقة الجذور"
             beatNote="مجس سطحي + مجس عميق + عداد تدفق يحاسب على كل لتر"
             dimOpacity={0.24}
+            overlayMode={overlayMode}
           />
           <ClaimBadge kind="broll" position="top-left" />
           <div
@@ -465,7 +487,7 @@ const V1Scene3: React.FC = () => {
   );
 };
 
-const V1Scene4: React.FC = () => {
+const V1Scene4: React.FC<{ overlayMode?: boolean }> = ({ overlayMode = false }) => {
   const frame = useCurrentFrame();
   const { durationInFrames } = useVideoConfig();
   const fGate = Math.round(durationInFrames * 0.18);
@@ -473,7 +495,7 @@ const V1Scene4: React.FC = () => {
   const fProbe = Math.round(durationInFrames * 0.74);
 
   return (
-    <SceneWrapper accent={frame < fGate ? theme.colors.water : theme.colors.emerald}>
+    <SceneWrapper accent={frame < fGate ? theme.colors.water : theme.colors.emerald} overlayMode={overlayMode} opaqueBg={false}>
       <SpeakerFrame
         clipId="v1_s4_peshoy"
         title="بيشوي نسيم — التشغيل المحلي ومنع التخمين"
@@ -482,9 +504,11 @@ const V1Scene4: React.FC = () => {
           frame < fGate
             ? "hidden-audio-only"
             : frame < fPhone
-            ? "split-right"
-            : "pip-bottom-right"
+            ? "split-left"
+            : "pip-bottom-left"
         }
+        focus="left"
+        overlayMode={overlayMode}
       />
 
       {frame < fGate ? (
@@ -493,6 +517,7 @@ const V1Scene4: React.FC = () => {
             brollId="broll_04_node_on_tree_field"
             title="تثبيت العقدة في الحقل"
             beatNote="تصوّر ميداني للتثبيت على الجذع أو العمود"
+            overlayMode={overlayMode}
           />
           <ClaimBadge kind="field_concept" position="top-left" />
           <div
@@ -522,7 +547,7 @@ const V1Scene4: React.FC = () => {
           style={{
             position: "absolute",
             top: 120,
-            left: theme.safeZone.x,
+            right: theme.safeZone.x,
             width: "46%",
             zIndex: 25,
           }}
@@ -644,124 +669,58 @@ const V1Scene4: React.FC = () => {
   );
 };
 
-const V1Scene5: React.FC = () => {
+const V1Scene5: React.FC<{ overlayMode?: boolean }> = ({ overlayMode = false }) => {
   const frame = useCurrentFrame();
   const { durationInFrames } = useVideoConfig();
-  const fPhones = Math.round(durationInFrames * 0.34);
-  const fPhase2 = Math.round(durationInFrames * 0.64);
+  const fPhase2 = Math.round(durationInFrames * 0.62);
 
   return (
-    <SceneWrapper accent={frame >= fPhase2 ? theme.colors.amber : theme.colors.emerald}>
+    <SceneWrapper
+      accent={frame >= fPhase2 ? theme.colors.amber : theme.colors.emerald}
+      overlayMode={overlayMode}
+      opaqueBg={frame >= fPhase2}
+    >
       <SpeakerFrame
         clipId="v1_s5"
-        title="محمود حاتم — التحقق المعملي، التطبيق، وأهداف المرحلة الثانية"
-        beatNote="3 اختبارات HIL · جولة 3D للتطبيق · أهداف المرحلة الثانية بشفافية"
-        mode="hidden-audio-only"
+        title="محمود حاتم — التطبيق الأوفلاين والصوت العربي"
+        beatNote="تطبيق FarmLens بالعربي والإنجليزي + Piper TTS + أهداف المرحلة الثانية"
+        mode={frame < fPhase2 ? "split-right" : "hidden-audio-only"}
+        focus="right"
+        overlayMode={overlayMode}
       />
 
-      {frame < fPhones ? (
+      {frame < fPhase2 ? (
         <>
-          <ClaimBadge kind="hil" position="top-left" />
-          <AbsoluteFill
-            style={{
-              justifyContent: "center",
-              alignItems: "center",
-              paddingBottom: 50,
-            }}
-          >
-            <div
-              dir="rtl"
-              style={{
-                backgroundColor: "rgba(5, 12, 9, 0.88)",
-                border: `1px solid ${theme.colors.emeraldGlow}55`,
-                borderRadius: 28,
-                padding: "34px 46px",
-                display: "flex",
-                flexDirection: "column",
-                gap: 18,
-                width: 820,
-              }}
-            >
-              <div
-                style={{
-                  fontFamily: theme.fonts.arabic,
-                  fontSize: 30,
-                  fontWeight: 700,
-                  color: theme.colors.text,
-                }}
-              >
-                نتائج حقن الأعطال المعملية (المرحلة الأولى)
-              </div>
-              {[
-                { text: "فصل حساس التربة ← غير متاح (بدون 50% وهمية)", delay: 10 },
-                { text: "تغبيش العدسة ← امتناع تلقائي عن التخمين", delay: 28 },
-                { text: "نبتة سليمة 99% ← V = 0.01 (صفر إنذار كاذب)", delay: 46 },
-              ].map((item) => (
-                <Entrance key={item.text} delay={item.delay}>
-                  <div
-                    style={{
-                      padding: "16px 24px",
-                      borderRadius: 16,
-                      backgroundColor: "rgba(34, 197, 94, 0.12)",
-                      border: `1px solid ${theme.colors.emeraldGlow}55`,
-                      fontFamily: theme.fonts.arabic,
-                      fontSize: 24,
-                      fontWeight: 700,
-                      color: theme.colors.emeraldGlow,
-                    }}
-                  >
-                    ✅ {item.text}
-                  </div>
-                </Entrance>
-              ))}
-            </div>
-          </AbsoluteFill>
-          <Sequence from={8} durationInFrames={8}>
-            <Audio src={staticFile("sfx/tech_tick.wav")} volume={0.65} />
-          </Sequence>
-          <Sequence from={26} durationInFrames={8}>
-            <Audio src={staticFile("sfx/tech_tick.wav")} volume={0.65} />
-          </Sequence>
-          <Sequence from={44} durationInFrames={8}>
-            <Audio src={staticFile("sfx/tech_tick.wav")} volume={0.65} />
-          </Sequence>
-        </>
-      ) : null}
-
-      {frame >= fPhones && frame < fPhase2 ? (
-        <Sequence from={fPhones}>
-          <ClaimBadge kind="advisory" position="top-left" />
+          <ClaimBadge kind="advisory" extra="Piper TTS" position="top-left" />
           <Camera25D zoomFrom={0.98} zoomTo={1.03}>
-            <AbsoluteFill
+            <div
               style={{
+                position: "absolute",
+                top: 100,
+                bottom: 130,
+                left: theme.safeZone.x,
+                width: "46%",
+                display: "flex",
                 justifyContent: "center",
                 alignItems: "center",
-                flexDirection: "row",
-                gap: 36,
-                paddingBottom: 60,
+                gap: 24,
               }}
             >
               <SpecularPhoneStage
                 src="assets/framed/03_dashboard_healthy_ar_light.png"
-                rotateY={-12}
+                rotateY={-10}
                 delay={0}
-                height={560}
+                height={520}
               />
               <SpecularPhoneStage
                 src="assets/framed/04_dashboard_blight_alert_voiceover_ar_dark.png"
-                rotateY={0}
+                rotateY={8}
                 delay={6}
-                height={600}
+                height={540}
               />
-              <SpecularPhoneStage
-                src="assets/framed/05_dashboard_water_stress_en_light.png"
-                rotateY={12}
-                delay={12}
-                height={560}
-              />
-            </AbsoluteFill>
+            </div>
           </Camera25D>
-        </Sequence>
+        </>
       ) : null}
 
       {frame >= fPhase2 ? (
@@ -776,7 +735,7 @@ const V1Scene5: React.FC = () => {
   );
 };
 
-const V1Scene6: React.FC = () => {
+const V1Scene6: React.FC<{ overlayMode?: boolean }> = ({ overlayMode = false }) => {
   const frame = useCurrentFrame();
   const { durationInFrames } = useVideoConfig();
   const pillars = [
@@ -786,12 +745,13 @@ const V1Scene6: React.FC = () => {
   ];
 
   return (
-    <SceneWrapper accent={theme.colors.emerald}>
+    <SceneWrapper accent={theme.colors.emerald} overlayMode={overlayMode} opaqueBg={false}>
       <SpeakerFrame
         clipId="v1_s6_peshoy"
         title="بيشوي نسيم — أربع أدلة وقرار واحد"
         beatNote="إيه اللي شايفه، وإيه اللي مش متأكد منه، وإيه الخطوة الجاية"
         mode="hero"
+        overlayMode={overlayMode}
       />
 
       <div
@@ -856,18 +816,19 @@ const V1Scene6: React.FC = () => {
   );
 };
 
-const V1Scene7AndStinger: React.FC = () => {
+const V1Scene7AndStinger: React.FC<{ overlayMode?: boolean }> = ({ overlayMode = false }) => {
   const frame = useCurrentFrame();
   const s7Frames = getClip("v1_s7").durationFrames;
   const fHalf = Math.round(s7Frames * 0.48);
 
   return (
-    <SceneWrapper accent={theme.colors.emerald}>
+    <SceneWrapper accent={theme.colors.emerald} overlayMode={overlayMode} opaqueBg={frame >= s7Frames}>
       <SpeakerFrame
         clipId="v1_s7"
         title="محمود حاتم — الختام النهائي"
         beatNote="قرار واحد صادق… يحمي المحصول، يصون الميه، ويحفظ تعب المزارع"
         mode={frame < fHalf ? "hero" : "hidden-audio-only"}
+        overlayMode={overlayMode}
       />
 
       {frame >= fHalf && frame < s7Frames ? (
@@ -876,6 +837,7 @@ const V1Scene7AndStinger: React.FC = () => {
             brollId="broll_05_farmer_relief_voiceover"
             title="ابتسامة المزارع في الحقل عند الغروب"
             beatNote="كاميرا ترتفع فوق صفوف الطماطم عند الغروب"
+            overlayMode={overlayMode}
           />
           <ClaimBadge kind="broll" position="top-left" />
         </>
@@ -886,14 +848,18 @@ const V1Scene7AndStinger: React.FC = () => {
       {frame >= s7Frames ? (
         <Sequence from={s7Frames}>
           <BrandStinger />
-          <Audio src={staticFile("sfx/emerald_chime.wav")} volume={0.65} />
+          {!overlayMode ? (
+            <Audio src={staticFile("sfx/emerald_chime.wav")} volume={0.65} />
+          ) : null}
         </Sequence>
       ) : null}
     </SceneWrapper>
   );
 };
 
-export const Video1Scientific: React.FC = () => {
+export const Video1Scientific: React.FC<{ overlayMode?: boolean }> = ({
+  overlayMode = false,
+}) => {
   const s1 = getClip("v1_s1").durationFrames;
   const s2 = getClip("v1_s2_peshoy").durationFrames;
   const s3 = getClip("v1_s3").durationFrames;
@@ -901,7 +867,7 @@ export const Video1Scientific: React.FC = () => {
   const s5 = getClip("v1_s5").durationFrames;
   const s6 = getClip("v1_s6_peshoy").durationFrames;
   const s7 = getClip("v1_s7").durationFrames;
-  const stinger = secToFrames(2.5);
+  const stinger = secToFrames(manifest.stingerSec || 2.0);
 
   const t1 = 0;
   const t2 = t1 + s1 - J_CUT_FRAMES;
@@ -915,36 +881,38 @@ export const Video1Scientific: React.FC = () => {
   const musicSrc = manifest.musicBed || "sfx/ambient_bed_fallback.wav";
 
   return (
-    <AbsoluteFill style={{ backgroundColor: theme.colors.bg }}>
-      <Audio
-        src={staticFile(musicSrc)}
-        loop
-        volume={(f) => {
-          if (f < 20 || f > total - stinger) return 0.2;
-          return 0.08;
-        }}
-      />
+    <AbsoluteFill style={{ backgroundColor: overlayMode ? "transparent" : theme.colors.bg }}>
+      {!overlayMode ? (
+        <Audio
+          src={staticFile(musicSrc)}
+          loop
+          volume={(f) => {
+            if (f < 20 || f > total - stinger) return 0.2;
+            return 0.08;
+          }}
+        />
+      ) : null}
 
       <Sequence from={t1} durationInFrames={s1}>
-        <V1Scene1 />
+        <V1Scene1 overlayMode={overlayMode} />
       </Sequence>
       <Sequence from={t2} durationInFrames={s2}>
-        <V1Scene2 />
+        <V1Scene2 overlayMode={overlayMode} />
       </Sequence>
       <Sequence from={t3} durationInFrames={s3}>
-        <V1Scene3 />
+        <V1Scene3 overlayMode={overlayMode} />
       </Sequence>
       <Sequence from={t4} durationInFrames={s4}>
-        <V1Scene4 />
+        <V1Scene4 overlayMode={overlayMode} />
       </Sequence>
       <Sequence from={t5} durationInFrames={s5}>
-        <V1Scene5 />
+        <V1Scene5 overlayMode={overlayMode} />
       </Sequence>
       <Sequence from={t6} durationInFrames={s6}>
-        <V1Scene6 />
+        <V1Scene6 overlayMode={overlayMode} />
       </Sequence>
       <Sequence from={t7} durationInFrames={Math.max(1, total - t7)}>
-        <V1Scene7AndStinger />
+        <V1Scene7AndStinger overlayMode={overlayMode} />
       </Sequence>
     </AbsoluteFill>
   );

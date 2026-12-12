@@ -24,8 +24,8 @@ MUSIC_DIR = ROOT / "media" / "music"
 TRIM_SPEC_PATH = ROOT / "media" / "trim_spec.json"
 
 HARD_CAP_SEC = 120.0
-STINGER_SEC = 2.5
-J_CUT_OVERLAP_SEC = 0.30
+STINGER_SEC = 2.0
+J_CUT_OVERLAP_SEC = 0.40
 
 # 2:00 Hard-Cap Default Budgets (each video <= 120.0s standalone!)
 SPEAKER_CLIPS: dict[str, dict[str, Any]] = {
@@ -81,8 +81,9 @@ def load_trim_spec() -> dict[str, Any]:
     return {"hardCapSec": HARD_CAP_SEC, "crossfadeSec": 0.03, "maxInternalPauseSec": 0.35, "clips": {}}
 
 
-def measure_loudnorm(path: Path) -> dict[str, Any]:
-    af = f"{BASE_AUDIO_CHAIN},loudnorm=I=-16:TP=-1.5:LRA=9:print_format=json"
+def measure_loudnorm(path: Path, apply_chain: bool = True) -> dict[str, Any]:
+    chain = f"{BASE_AUDIO_CHAIN}," if apply_chain else ""
+    af = f"{chain}loudnorm=I=-16:TP=-1.5:LRA=9:print_format=json"
     res = run_cmd(["ffmpeg", "-i", str(path), "-vn", "-af", af, "-f", "null", "-"])
     match = re.search(r"\{[^{}]*\"input_i\"[^{}]*\}", res.stderr or "", re.DOTALL)
     if not match:
@@ -205,13 +206,20 @@ def master_speaker_clip(
 
     keep_segs, notes = compute_keep_segments(clip_id, raw_path, raw_dur, clip_spec, global_spec)
     cf = float(global_spec.get("crossfadeSec", 0.03))
+    atempo = float(clip_spec.get("atempo", 1.0))
+    if abs(atempo - 1.0) > 0.005:
+        notes.append(f"atempo={atempo:.2f}")
     print(f"[master] {clip_id}: raw={raw_dur:.2f}s | notes={notes or ['full']}")
+
+    tempo_v = f"/({atempo:.4f})" if abs(atempo - 1.0) > 0.005 else ""
+    tempo_a = f",atempo={atempo:.4f}" if abs(atempo - 1.0) > 0.005 else ""
 
     if len(keep_segs) == 1 and keep_segs[0][0] <= 0.05 and keep_segs[0][1] >= raw_dur - 0.05:
         cmd = [
             "ffmpeg", "-y", "-i", str(raw_path),
-            "-vf", "fps=30,format=yuv420p",
-            "-af", af,
+            "-vf", f"fps=30,setpts=(PTS-STARTPTS){tempo_v},format=yuv420p",
+            "-af", f"{af}{tempo_a}",
+            "-shortest",
             "-c:v", "libx264", "-crf", "16", "-preset", "fast",
             "-c:a", "aac", "-ar", "48000", "-b:a", "192k",
             str(out_path),
@@ -220,8 +228,9 @@ def master_speaker_clip(
         s, e = keep_segs[0]
         cmd = [
             "ffmpeg", "-y", "-i", str(raw_path),
-            "-vf", f"fps=30,format=yuv420p,trim=start={s}:end={e},setpts=PTS-STARTPTS",
-            "-af", f"{af},atrim=start={s}:end={e},asetpts=PTS-STARTPTS",
+            "-vf", f"fps=30,trim=start={s}:end={e},setpts=(PTS-STARTPTS){tempo_v},format=yuv420p",
+            "-af", f"atrim=start={s}:end={e},asetpts=PTS-STARTPTS,{af}{tempo_a}",
+            "-shortest",
             "-c:v", "libx264", "-crf", "16", "-preset", "fast",
             "-c:a", "aac", "-ar", "48000", "-b:a", "192k",
             str(out_path),
@@ -241,21 +250,29 @@ def master_speaker_clip(
             parts.append(f"[a{i}]atrim=start={s}:end={e},asetpts=PTS-STARTPTS[at{i}]")
             v_outs.append(f"[vt{i}]")
             a_outs.append(f"[at{i}]")
-        parts.append(f"{''.join(v_outs)}concat=n={n}:v=1:a=0[vout]")
+        if tempo_v:
+            parts.append(f"{''.join(v_outs)}concat=n={n}:v=1:a=0,setpts=(PTS-STARTPTS){tempo_v},fps=30[vout]")
+        else:
+            parts.append(f"{''.join(v_outs)}concat=n={n}:v=1:a=0[vout]")
 
         # Chain 30ms acrossfades across audio segments
         prev = a_outs[0]
         for i in range(1, n):
             nxt = a_outs[i]
-            out_lbl = "[aout]" if i == n - 1 else f"[ax{i}]"
+            out_lbl = "[aconcat]" if i == n - 1 else f"[ax{i}]"
             parts.append(f"{prev}{nxt}acrossfade=d={cf}:c1=tri:c2=tri{out_lbl}")
             prev = out_lbl
+        if tempo_a:
+            parts.append(f"[aconcat]atempo={atempo:.4f}[aout]")
+        else:
+            parts.append("[aconcat]anull[aout]")
 
         fc = ";".join(parts)
         cmd = [
             "ffmpeg", "-y", "-i", str(raw_path),
             "-filter_complex", fc,
             "-map", "[vout]", "-map", "[aout]",
+            "-shortest",
             "-c:v", "libx264", "-crf", "16", "-preset", "fast",
             "-c:a", "aac", "-ar", "48000", "-b:a", "192k",
             str(out_path),
@@ -265,7 +282,32 @@ def master_speaker_clip(
     if res.returncode != 0:
         raise RuntimeError(f"FFmpeg failed for {clip_id}:\n{res.stderr}")
 
-    post_stats = measure_loudnorm(out_path)
+    # Optional: Mix real FarmLens Arabic Piper TTS WAV into silent spotlight window (e.g. v2_s4)
+    piper_rel = clip_spec.get("piperFile")
+    piper_at = float(clip_spec.get("piperInjectAtSec", 0.0))
+    if piper_rel and (ROOT / piper_rel).exists():
+        piper_path = ROOT / piper_rel
+        delay_ms = int(round(piper_at * 1000))
+        tmp_mixed = out_path.with_suffix(".mixed.mp4")
+        mix_fc = (
+            f"[1:a]adelay={delay_ms}|{delay_ms},aresample=48000[tts];"
+            f"[0:a]aresample=48000[main];"
+            f"[main][tts]amix=inputs=2:duration=first:dropout_transition=0,volume=2.0[aout]"
+        )
+        mix_res = run_cmd([
+            "ffmpeg", "-y", "-i", str(out_path), "-i", str(piper_path),
+            "-filter_complex", mix_fc,
+            "-map", "0:v", "-map", "[aout]",
+            "-c:v", "copy", "-c:a", "aac", "-ar", "48000", "-b:a", "192k",
+            str(tmp_mixed),
+        ])
+        if mix_res.returncode == 0:
+            tmp_mixed.replace(out_path)
+            notes.append(f"injected_piper@{piper_at:.2f}s")
+        else:
+            print(f"[warn] Piper mix failed for {clip_id}: {mix_res.stderr}")
+
+    post_stats = measure_loudnorm(out_path, apply_chain=False)
     dur = probe_duration(out_path)
     entry: dict[str, Any] = {
         "exists": True,
@@ -322,9 +364,19 @@ def compute_video_budget(clips: dict[str, Any], ids: list[str]) -> float:
 
 
 def main() -> int:
+    import argparse
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--only", nargs="*", help="Only re-process these clip IDs (preserving others from existing manifest.json)")
+    args = parser.parse_args()
+    only_set = set(args.only) if args.only else None
+
     PROCESSED_DIR.mkdir(parents=True, exist_ok=True)
     trim_spec = load_trim_spec()
     clips_spec = trim_spec.get("clips", {})
+    manifest_path = PROCESSED_DIR / "manifest.json"
+    existing_clips = {}
+    if only_set and manifest_path.exists():
+        existing_clips = json.loads(manifest_path.read_text(encoding="utf-8")).get("clips", {})
 
     manifest: dict[str, Any] = {
         "fps": 30,
@@ -338,6 +390,9 @@ def main() -> int:
     }
 
     for clip_id, meta in SPEAKER_CLIPS.items():
+        if only_set and clip_id not in only_set and clip_id in existing_clips:
+            manifest["clips"][clip_id] = existing_clips[clip_id]
+            continue
         raw_path = RAW_DIR / meta["folder"] / meta["filename"]
         out_path = PROCESSED_DIR / meta["filename"]
         if raw_path.exists():
@@ -356,6 +411,9 @@ def main() -> int:
             }
 
     for clip_id, meta in BROLL_CLIPS.items():
+        if only_set and clip_id not in only_set and clip_id in existing_clips:
+            manifest["clips"][clip_id] = existing_clips[clip_id]
+            continue
         raw_path = RAW_DIR / "broll" / meta["filename"]
         out_path = PROCESSED_DIR / meta["filename"]
         if raw_path.exists():

@@ -1,8 +1,8 @@
 import React from "react";
 import {
   AbsoluteFill,
+  Html5Video,
   Img,
-  OffthreadVideo,
   interpolate,
   spring,
   staticFile,
@@ -92,9 +92,10 @@ export const ClaimBadge: React.FC<{
 export const LowerThird: React.FC<{
   name: string;
   role: string;
+  position?: "left" | "right";
   startFrame?: number;
   durationFrames?: number;
-}> = ({ name, role, startFrame = 6, durationFrames = 135 }) => {
+}> = ({ name, role, position = "right", startFrame = 6, durationFrames = 135 }) => {
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
   const local = frame - startFrame;
@@ -113,10 +114,11 @@ export const LowerThird: React.FC<{
       dir="rtl"
       style={{
         position: "absolute",
-        bottom: 148,
-        right: theme.safeZone.x,
+        bottom: 192,
+        right: position === "right" ? theme.safeZone.x : undefined,
+        left: position === "left" ? theme.safeZone.x : undefined,
         opacity: vis,
-        transform: `translateX(${interpolate(vis, [0, 1], [32, 0])}px)`,
+        transform: `translateX(${interpolate(vis, [0, 1], [position === "right" ? 32 : -32, 0])}px)`,
         display: "flex",
         alignItems: "center",
         gap: 16,
@@ -201,7 +203,9 @@ function renderHighlightedLine(
 }
 
 function formatBiDiTokens(text: string): React.ReactNode {
-  const regex = /([A-Za-z0-9][A-Za-z0-9.%:/+\-≥]*)/g;
+  // Keep multi-word Latin/numeric phrases (e.g. "Piper TTS", "Raspberry Pi 4", "FarmLens v0.3.0") in a single LTR isolate
+  const regex =
+    /([A-Za-z0-9][A-Za-z0-9.%:/+\-≥]*(?:\s+[A-Za-z0-9][A-Za-z0-9.%:/+\-≥]*)*)/g;
   const tokens = text.split(regex);
   return tokens.map((tok, i) => {
     if (!tok) return null;
@@ -404,15 +408,24 @@ export const CinematicBrollLayer: React.FC<{
   beatNote: string;
   startFromSec?: number;
   dimOpacity?: number;
-}> = ({ brollId, title, beatNote, startFromSec = 0, dimOpacity = 0.28 }) => {
+  overlayMode?: boolean;
+}> = ({ brollId, title, beatNote, startFromSec = 0, dimOpacity = 0.28, overlayMode = false }) => {
   const clip = getClip(brollId);
+
+  if (overlayMode) {
+    return clip.exists ? (
+      <AbsoluteFill
+        style={{ backgroundColor: `rgba(5, 12, 9, ${dimOpacity})` }}
+      />
+    ) : null;
+  }
 
   if (clip.exists) {
     return (
       <AbsoluteFill>
-        <OffthreadVideo
+        <Html5Video
           src={staticFile(clip.file)}
-          startFrom={Math.round(startFromSec * 30)}
+          trimBefore={Math.round(startFromSec * 30)}
           muted
           style={{ width: "100%", height: "100%", objectFit: "cover" }}
         />
@@ -456,39 +469,46 @@ export const SpeakerFrame: React.FC<{
   clipId: string;
   title: string;
   beatNote: string;
-  mode?: "hero" | "split-right" | "split-left" | "pip-bottom-right" | "hidden-audio-only";
+  mode?: "hero" | "split-right" | "split-left" | "pip-bottom-right" | "pip-bottom-left" | "hidden-audio-only";
+  focus?: "left" | "right" | "center";
   startFromSec?: number;
   volume?: number;
+  overlayMode?: boolean;
 }> = ({
   clipId,
   title,
   beatNote,
   mode = "hero",
+  focus = "center",
   startFromSec = 0,
   volume = 1,
+  overlayMode = false,
 }) => {
   const frame = useCurrentFrame();
   const { durationInFrames, fps } = useVideoConfig();
   const clip = getClip(clipId);
   const enter = spring({ frame, fps, config: theme.spring.smooth });
 
-  const pushIn = interpolate(frame, [0, Math.max(1, durationInFrames)], [1.0, 1.05], {
+  const pushIn = interpolate(frame, [0, Math.max(1, durationInFrames)], [1.0, 1.015], {
     easing: theme.ease.inOut,
     extrapolateLeft: "clamp",
     extrapolateRight: "clamp",
   });
 
   if (mode === "hidden-audio-only") {
-    if (!clip.exists) return null;
+    if (overlayMode || !clip.exists) return null;
     return (
-      <OffthreadVideo
+      <Html5Video
         src={staticFile(clip.file)}
-        startFrom={Math.round(startFromSec * 30)}
+        trimBefore={Math.round(startFromSec * 30)}
         volume={volume}
         style={{ width: 1, height: 1, opacity: 0, position: "absolute" }}
       />
     );
   }
+
+  const objPos =
+    focus === "left" ? "18% 18%" : focus === "right" ? "82% 18%" : "50% 20%";
 
   const frameStyle: React.CSSProperties =
     mode === "pip-bottom-right"
@@ -496,8 +516,23 @@ export const SpeakerFrame: React.FC<{
           position: "absolute",
           bottom: 145,
           right: theme.safeZone.x,
-          width: 400,
-          height: 240,
+          width: 390,
+          height: 230,
+          borderRadius: 24,
+          overflow: "hidden",
+          border: `2px solid ${theme.colors.glassBorder}`,
+          boxShadow: "0 24px 56px rgba(0,0,0,0.65)",
+          zIndex: 25,
+          opacity: enter,
+          transform: `scale(${interpolate(enter, [0, 1], [0.88, 1])})`,
+        }
+      : mode === "pip-bottom-left"
+      ? {
+          position: "absolute",
+          bottom: 145,
+          left: theme.safeZone.x,
+          width: 390,
+          height: 230,
           borderRadius: 24,
           overflow: "hidden",
           border: `2px solid ${theme.colors.glassBorder}`,
@@ -539,17 +574,34 @@ export const SpeakerFrame: React.FC<{
           zIndex: 10,
         };
 
+  if (overlayMode) {
+    if (mode === "hero") return null;
+    // Draw hollow frosted glass frame border cleanly over FFmpeg-composited video cutout
+    return (
+      <div
+        style={{
+          ...frameStyle,
+          backgroundColor: "transparent",
+          boxShadow: "none",
+          border: `2px solid rgba(247, 250, 248, 0.22)`,
+        }}
+      />
+    );
+  }
+
   return (
     <div style={frameStyle}>
       {clip.exists ? (
-        <OffthreadVideo
+        <Html5Video
           src={staticFile(clip.file)}
-          startFrom={Math.round(startFromSec * 30)}
+          trimBefore={Math.round(startFromSec * 30)}
           volume={volume}
           style={{
             width: "100%",
             height: "100%",
             objectFit: "cover",
+            objectPosition: objPos,
+            transformOrigin: "50% 10%",
             transform: `scale(${pushIn})`,
           }}
         />

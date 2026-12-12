@@ -42,7 +42,7 @@ export const RemotionRoot: React.FC = () => {
     <>
       <Composition
         id="Video1Scientific"
-        component={Video1Scientific}
+        component={() => <Video1Scientific overlayMode={false} />}
         durationInFrames={getVideo1DurationFrames()}
         fps={FPS}
         width={1920}
@@ -50,7 +50,23 @@ export const RemotionRoot: React.FC = () => {
       />
       <Composition
         id="Video2Demo"
-        component={Video2Demo}
+        component={() => <Video2Demo overlayMode={false} />}
+        durationInFrames={getVideo2DurationFrames()}
+        fps={FPS}
+        width={1920}
+        height={1080}
+      />
+      <Composition
+        id="Video1Overlay"
+        component={() => <Video1Scientific overlayMode={true} />}
+        durationInFrames={getVideo1DurationFrames()}
+        fps={FPS}
+        width={1920}
+        height={1080}
+      />
+      <Composition
+        id="Video2Overlay"
+        component={() => <Video2Demo overlayMode={true} />}
         durationInFrames={getVideo2DurationFrames()}
         fps={FPS}
         width={1920}

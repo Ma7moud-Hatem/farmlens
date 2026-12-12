@@ -911,7 +911,8 @@ export const MathProof0594AndPrism: React.FC<{
  */
 export const FaultInjectionHUD: React.FC<{
   mode: "blur" | "unplugged";
-}> = ({ mode }) => {
+  position?: "top-left" | "top-right";
+}> = ({ mode, position = "top-left" }) => {
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
   const enter = spring({ frame, fps, config: theme.spring.snappy });
@@ -925,8 +926,9 @@ export const FaultInjectionHUD: React.FC<{
       style={{
         position: "absolute",
         top: theme.safeZone.y + 10,
-        right: theme.safeZone.x,
-        width: 470,
+        left: position === "top-left" ? theme.safeZone.x : undefined,
+        right: position === "top-right" ? theme.safeZone.x : undefined,
+        width: 490,
         opacity: enter,
         transform: `translateY(${interpolate(enter, [0, 1], [-18, 0])}px) scale(${interpolate(enter, [0, 1], [0.94, 1])})`,
         backgroundColor: "rgba(5, 12, 9, 0.88)",
@@ -1037,6 +1039,7 @@ const WaveformShell: React.FC<{ bars: number[] }> = ({ bars }) => (
       }}
     >
       <div
+        dir="ltr"
         style={{
           display: "flex",
           alignItems: "center",
@@ -1045,7 +1048,7 @@ const WaveformShell: React.FC<{ bars: number[] }> = ({ bars }) => (
         }}
       >
         {bars.map((amp, i) => {
-          const h = Math.max(10, Math.min(74, amp * 240));
+          const h = Math.max(10, Math.min(74, Math.pow(Math.max(0.01, amp), 0.62) * 165));
           return (
             <div
               key={i}
@@ -1081,18 +1084,25 @@ const LiveAudioWaveform: React.FC<{ audioSrc: string; barCount: number }> = ({
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
   const audioData = useAudioData(staticFile(audioSrc));
-  const bars = audioData
-    ? visualizeAudio({
-        fps,
-        frame,
-        audioData,
-        numberOfSamples: 64,
-        smoothing: true,
-      }).slice(0, barCount)
-    : Array.from(
-        { length: barCount },
-        (_, i) => 0.16 + Math.abs(Math.sin(frame * 0.24 + i * 0.45)) * 0.48
-      );
+  let bars: number[];
+  if (audioData) {
+    const raw = visualizeAudio({
+      fps,
+      frame,
+      audioData,
+      numberOfSamples: 32,
+      smoothing: true,
+    });
+    // Mirror active vocal spectrum (bins 0..17) symmetrically around center
+    const half = Math.max(8, Math.floor(barCount / 2));
+    const vocal = raw.slice(0, half);
+    bars = [...vocal.slice().reverse(), ...vocal];
+  } else {
+    bars = Array.from(
+      { length: barCount },
+      (_, i) => 0.16 + Math.abs(Math.sin(frame * 0.24 + i * 0.45)) * 0.48
+    );
+  }
   return <WaveformShell bars={bars} />;
 };
 
